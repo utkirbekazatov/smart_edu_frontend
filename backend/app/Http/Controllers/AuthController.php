@@ -1,0 +1,72 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use App\Models\User;
+use App\Models\Teacher;
+use App\Models\Student;
+
+class AuthController extends Controller
+{
+    public function login(Request $request)
+    {
+        $request->validate([
+            'username' => 'required|string',
+            'password' => 'required|string',
+            'role' => 'required|string|in:admin,teacher,student'
+        ]);
+
+        $role = $request->role;
+        $user = null;
+
+        // Tanlangan rolga qarab mos jadvaldan izlaymiz
+        if ($role === 'admin') {
+            $user = User::where('username', $request->username)->first();
+        } elseif ($role === 'teacher') {
+            $user = Teacher::where('username', $request->username)->first();
+        } elseif ($role === 'student') {
+            $user = Student::where('username', $request->username)->first();
+        }
+
+        // Agar foydalanuvchi topilmasa yoki parol noto'g'ri bo'lsa
+        if (!$user || !Hash::check($request->password, $user->password)) {
+            return response()->json(['message' => 'Login yoki parol xato!'], 401);
+        }
+
+        // Sanctum token yaratish
+        $token = $user->createToken('auth_token')->plainTextToken;
+
+        return response()->json([
+            'message' => 'Muvaffaqiyatli',
+            'token' => $token,
+            'role' => $role,
+            'user' => $user
+        ], 200);
+    }
+
+    // Fayl ichidagi mavjud login funksiyasining pastidan buni qo'shing:
+
+    public function changePassword(Request $request)
+    {
+        $request->validate([
+            'old_password' => 'required|string',
+            'new_password' => 'required|string|min:3'
+        ]);
+
+        // Sanctum orqali kirib turgan joriy foydalanuvchini aniqlaymiz (O'quvchi yoki O'qituvchi)
+        $user = $request->user(); 
+
+        // Eski paroli to'g'riligini tekshiramiz
+        if (!Hash::check($request->old_password, $user->password)) {
+            return response()->json(['message' => 'Eski parol noto‘g‘ri!'], 422);
+        }
+
+        // Yangi parolni shifrlab saqlaymiz
+        $user->password = Hash::make($request->new_password);
+        $user->save();
+
+        return response()->json(['message' => 'Parolingiz muvaffaqiyatli o‘zgartirildi!'], 200);
+    }
+}
