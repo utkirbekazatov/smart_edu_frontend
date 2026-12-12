@@ -4,8 +4,12 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\EducationController;
+use App\Http\Controllers\PublicController;
 
 Route::post('/login', [AuthController::class, 'login']);
+
+// Bosh sahifa uchun ochiq ma'lumot (kurslar, o'qituvchi ismlari, umumiy sonlar)
+Route::get('/public/overview', [PublicController::class, 'overview']);
 
 Route::middleware('auth:sanctum')->group(function () {
     // Admin huquqlari
