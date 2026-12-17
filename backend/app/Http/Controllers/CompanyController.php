@@ -46,7 +46,7 @@ class CompanyController extends Controller
             'hours' => 'sometimes|nullable|string|max:80',
             'telegram' => 'sometimes|nullable|string|max:80',
             'instagram' => 'sometimes|nullable|string|max:80',
-            'default_theme' => 'sometimes|string|in:auto,dark,light,midnight,doska,custom,aurora,paper,cyber',
+            'default_theme' => 'sometimes|string|in:auto,dark,light,midnight,doska,custom,music,paper,cyber',
             'allow_special' => 'sometimes|boolean',
         ]);
 
