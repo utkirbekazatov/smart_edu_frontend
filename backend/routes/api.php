@@ -5,13 +5,19 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\EducationController;
 use App\Http\Controllers\PublicController;
+use App\Http\Controllers\CompanyController;
 
 Route::post('/login', [AuthController::class, 'login']);
 
 // Bosh sahifa uchun ochiq ma'lumot (kurslar, o'qituvchi ismlari, umumiy sonlar)
 Route::get('/public/overview', [PublicController::class, 'overview']);
 
+// Kompaniya brendi (ochiq o'qish)
+Route::get('/company', [CompanyController::class, 'show']);
+
 Route::middleware('auth:sanctum')->group(function () {
+    // Kompaniya sozlamalarini o'zgartirish (faqat admin — controller ichida tekshiriladi)
+    Route::put('/admin/company', [CompanyController::class, 'update']);
     // Admin huquqlari
     Route::post('/admin/create-user', [AdminController::class, 'createUser']);
     Route::get('/admin/users', [AdminController::class, 'getUsers']);
