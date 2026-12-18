@@ -39,4 +39,42 @@ class EducationController extends Controller
     public function getGroups() {
         return response()->json(Group::with(['course', 'teacher'])->get(), 200);
     }
+
+    // Kursni tahrirlash
+    public function updateCourse(Request $request, $id) {
+        $course = Course::findOrFail($id);
+        $data = $request->validate([
+            'name' => 'required|string',
+            'description' => 'nullable|string',
+            'price' => 'required|integer',
+        ]);
+        $course->update($data);
+        return response()->json($course, 200);
+    }
+
+    // Kursni o'chirish (unga tegishli guruhlar ham o'chadi)
+    public function deleteCourse($id) {
+        Course::findOrFail($id)->delete();
+        return response()->json(['message' => 'Kurs o‘chirildi'], 200);
+    }
+
+    // Guruhni tahrirlash
+    public function updateGroup(Request $request, $id) {
+        $group = Group::findOrFail($id);
+        $data = $request->validate([
+            'name' => 'required|string',
+            'course_id' => 'required|exists:courses,id',
+            'teacher_id' => 'required|exists:teachers,id',
+            'days' => 'required|string',
+            'start_time' => 'required',
+        ]);
+        $group->update($data);
+        return response()->json($group->load(['course', 'teacher']), 200);
+    }
+
+    // Guruhni o'chirish
+    public function deleteGroup($id) {
+        Group::findOrFail($id)->delete();
+        return response()->json(['message' => 'Guruh o‘chirildi'], 200);
+    }
 }
