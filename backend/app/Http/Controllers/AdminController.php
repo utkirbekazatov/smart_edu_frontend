@@ -42,6 +42,34 @@ class AdminController extends Controller
         return response()->json(['teachers' => Teacher::all(), 'students' => Student::all()], 200);
     }
 
+    // Foydalanuvchini tahrirlash (ism, login, ixtiyoriy yangi parol)
+    public function updateUser(Request $request, $role, $id)
+    {
+        if (!in_array($role, ['teacher', 'student'], true)) {
+            return response()->json(['message' => 'Noto‘g‘ri rol'], 422);
+        }
+        $model = $role === 'teacher' ? Teacher::class : Student::class;
+        $user = $model::find($id);
+        if (!$user) {
+            return response()->json(['message' => 'Foydalanuvchi topilmadi!'], 404);
+        }
+        $data = $request->validate([
+            'name' => 'required|string|max:255',
+            'username' => 'required|string|max:255',
+            'password' => 'nullable|string|min:3',
+        ]);
+        if ($model::where('username', $data['username'])->where('id', '!=', $user->id)->exists()) {
+            return response()->json(['message' => 'Bu login band!'], 422);
+        }
+        $user->name = $data['name'];
+        $user->username = $data['username'];
+        if (!empty($data['password'])) {
+            $user->password = Hash::make($data['password']);
+        }
+        $user->save();
+        return response()->json($user, 200);
+    }
+
     public function deleteUser($role, $id)
     {
         if ($role === 'teacher') { Teacher::destroy($id); } 
