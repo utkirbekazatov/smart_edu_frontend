@@ -6,6 +6,7 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\EducationController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\CompanyController;
+use App\Http\Middleware\AdminOnly;
 
 Route::post('/login', [AuthController::class, 'login']);
 
@@ -16,19 +17,29 @@ Route::get('/public/overview', [PublicController::class, 'overview']);
 Route::get('/company', [CompanyController::class, 'show']);
 
 Route::middleware('auth:sanctum')->group(function () {
-    // Kompaniya sozlamalarini o'zgartirish (faqat admin — controller ichida tekshiriladi)
-    Route::put('/admin/company', [CompanyController::class, 'update']);
-    // Admin huquqlari
-    Route::post('/admin/create-user', [AdminController::class, 'createUser']);
-    Route::get('/admin/users', [AdminController::class, 'getUsers']);
-    Route::delete('/admin/users/{role}/{id}', [AdminController::class, 'deleteUser']);
-    Route::post('/admin/reset-password', [AdminController::class, 'resetPassword']); // Yangi
+    // Foydalanuvchilar o'z parolini o'zgartiradi
+    Route::post('/user/change-password', [AuthController::class, 'changePassword']);
 
-    // Foydalanuvchilarning o'z parolini o'zgartirishi uchun
-    Route::post('/user/change-password', [AuthController::class, 'changePassword']); // Yangi
-    // Ta'lim tizimi yo'llari
+    // Hamma kirgan foydalanuvchi ko'ra oladi
     Route::get('/courses', [EducationController::class, 'getCourses']);
-    Route::post('/admin/courses', [EducationController::class, 'createCourse']);
     Route::get('/groups', [EducationController::class, 'getGroups']);
-    Route::post('/admin/groups', [EducationController::class, 'createGroup']);
+
+    // FAQAT administrator
+    Route::middleware(AdminOnly::class)->group(function () {
+        Route::put('/admin/company', [CompanyController::class, 'update']);
+
+        Route::post('/admin/create-user', [AdminController::class, 'createUser']);
+        Route::get('/admin/users', [AdminController::class, 'getUsers']);
+        Route::put('/admin/users/{role}/{id}', [AdminController::class, 'updateUser']);
+        Route::delete('/admin/users/{role}/{id}', [AdminController::class, 'deleteUser']);
+        Route::post('/admin/reset-password', [AdminController::class, 'resetPassword']);
+
+        Route::post('/admin/courses', [EducationController::class, 'createCourse']);
+        Route::put('/admin/courses/{id}', [EducationController::class, 'updateCourse']);
+        Route::delete('/admin/courses/{id}', [EducationController::class, 'deleteCourse']);
+
+        Route::post('/admin/groups', [EducationController::class, 'createGroup']);
+        Route::put('/admin/groups/{id}', [EducationController::class, 'updateGroup']);
+        Route::delete('/admin/groups/{id}', [EducationController::class, 'deleteGroup']);
+    });
 });
