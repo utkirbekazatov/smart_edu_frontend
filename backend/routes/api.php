@@ -43,6 +43,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::delete('/admin/courses/{id}', [EducationController::class, 'deleteCourse']);
 
         Route::post('/admin/groups', [EducationController::class, 'createGroup']);
+        Route::put('/admin/groups/{id}/students', [EducationController::class, 'setGroupStudents']);
         Route::put('/admin/groups/{id}', [EducationController::class, 'updateGroup']);
         Route::delete('/admin/groups/{id}', [EducationController::class, 'deleteGroup']);
     });
