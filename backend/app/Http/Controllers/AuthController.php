@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Hash;
 use App\Models\User;
 use App\Models\Teacher;
 use App\Models\Student;
+use App\Models\Role;
 
 class AuthController extends Controller
 {
@@ -42,7 +43,23 @@ class AuthController extends Controller
             'message' => 'Muvaffaqiyatli',
             'token' => $token,
             'role' => $role,
-            'user' => $user
+            'user' => $user,
+            'permissions' => Role::permsFor($user),
+            'is_owner' => Role::isOwner($user),
+        ], 200);
+    }
+
+    // Joriy foydalanuvchi va uning ruxsatlari
+    public function me(Request $request)
+    {
+        $u = $request->user();
+        $kind = $u instanceof User ? ($u->is_owner ? 'owner' : 'staff') : ($u instanceof Teacher ? 'teacher' : 'student');
+        return response()->json([
+            'kind' => $kind,
+            'is_owner' => Role::isOwner($u),
+            'role_name' => $u instanceof User && $u->role ? $u->role->name : null,
+            'permissions' => Role::permsFor($u),
+            'user' => $u,
         ], 200);
     }
 
