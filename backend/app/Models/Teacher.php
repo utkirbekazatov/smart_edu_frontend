@@ -14,10 +14,15 @@ class Teacher extends Authenticatable
         'username',
         'password',
         'role_id',
+        'permissions',
     ];
 
     protected $hidden = [
         'password',
+    ];
+
+    protected $casts = [
+        'permissions' => 'array',
     ];
 
     public function role()
