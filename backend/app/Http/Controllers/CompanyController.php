@@ -30,8 +30,8 @@ class CompanyController extends Controller
     public function update(Request $request)
     {
         // Admin "users" jadvalidagi foydalanuvchi; o'qituvchi/o'quvchi tokeni bilan o'zgartirib bo'lmaydi
-        if (!($request->user() instanceof User)) {
-            return response()->json(['message' => 'Bu amal faqat administrator uchun'], 403);
+        if (!\App\Models\Role::isOwner($request->user())) {
+            return response()->json(['message' => 'Bu amal faqat egasi (owner) uchun'], 403);
         }
 
         $data = $request->validate([
