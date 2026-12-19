@@ -33,17 +33,24 @@ class InviteController extends Controller
         $url = $origin . '/invite/' . $kind . '/' . $token;
 
         $sent = false;
+        $error = null;
         if (!empty($model->email)) {
-            $sent = self::sendMail($model, $url);
+            [$sent, $error] = self::sendMail($model, $url);
+        } else {
+            $error = 'Email kiritilmagan';
         }
-        return ['invite_url' => $url, 'mail_sent' => $sent, 'email' => $model->email];
+        return ['invite_url' => $url, 'mail_sent' => $sent, 'email' => $model->email, 'mail_error' => $sent ? null : $error];
     }
 
-    private static function sendMail($model, string $url): bool
+    private static function sendMail($model, string $url): array
     {
+        $brevo = self::env('BREVO_API_KEY');
         $key = self::env('RESEND_API_KEY');
-        if (!$key) {
-            return false;
+        if (!$brevo && !$key) {
+            return [false, "Server sozlanmagan: Render'da BREVO_API_KEY topilmadi"];
+        }
+        if ($brevo && !self::env('MAIL_FROM_ADDRESS')) {
+            return [false, "Server sozlanmagan: Render'da MAIL_FROM_ADDRESS topilmadi"];
         }
         $company = CompanySetting::query()->first();
         $cname = $company && $company->name ? $company->name : 'SmartEdu';
@@ -55,15 +62,26 @@ class InviteController extends Controller
             . '<p><a href="' . e($url) . '" style="background:#0076B6;color:#fff;padding:12px 20px;border-radius:8px;text-decoration:none;display:inline-block">Parolni o\'rnatish</a></p>'
             . '<p style="color:#667">Havola 72 soat amal qiladi. Agar bu siz kutmagan xabar bo\'lsa, e\'tibor bermang.</p></div>';
         try {
+            $subject = $cname . ': parolingizni o\'rnating';
+            if ($brevo) {
+                // Brevo: domen shart emas, faqat tasdiqlangan jo'natuvchi email
+                $r = Http::withHeaders(['api-key' => $brevo])->timeout(15)->post('https://api.brevo.com/v3/smtp/email', [
+                    'sender' => ['name' => $cname, 'email' => self::env('MAIL_FROM_ADDRESS')],
+                    'to' => [['email' => $model->email, 'name' => $model->name]],
+                    'subject' => $subject,
+                    'htmlContent' => $html,
+                ]);
+                return $r->successful() ? [true, null] : [false, 'Brevo: ' . ($r->json('message') ?: ('HTTP ' . $r->status()))];
+            }
             $r = Http::withToken($key)->timeout(15)->post('https://api.resend.com/emails', [
                 'from' => $cname . ' <' . $from . '>',
                 'to' => [$model->email],
-                'subject' => $cname . ': parolingizni o\'rnating',
+                'subject' => $subject,
                 'html' => $html,
             ]);
-            return $r->successful();
+            return $r->successful() ? [true, null] : [false, 'Resend: ' . ($r->json('message') ?: ('HTTP ' . $r->status()))];
         } catch (\Throwable $e) {
-            return false;
+            return [false, 'Ulanib bo\'lmadi: ' . $e->getMessage()];
         }
     }
 
