@@ -13,9 +13,20 @@ class Teacher extends Authenticatable
         'name',
         'username',
         'password',
+        'role_id',
     ];
 
     protected $hidden = [
         'password',
     ];
+
+    public function role()
+    {
+        return $this->belongsTo(Role::class);
+    }
+
+    public function groups()
+    {
+        return $this->hasMany(Group::class);
+    }
 }
