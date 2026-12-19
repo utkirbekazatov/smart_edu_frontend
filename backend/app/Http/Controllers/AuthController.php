@@ -16,14 +16,25 @@ class AuthController extends Controller
         $request->validate([
             'username' => 'required|string',
             'password' => 'required|string',
-            'role' => 'required|string|in:admin,teacher,student'
+            'role' => 'required|string|in:admin,teacher,student,staff'
         ]);
 
         $role = $request->role;
         $user = null;
 
         // Tanlangan rolga qarab mos jadvaldan izlaymiz
-        if ($role === 'admin') {
+        if ($role === 'staff') {
+            // Xodim: avval admin/xodimlar jadvali, keyin o'qituvchilar jadvalidan izlanadi
+            $u = User::where('username', $request->username)->first();
+            if ($u && Hash::check($request->password, $u->password)) {
+                $user = $u; $role = 'admin';
+            } else {
+                $t = Teacher::where('username', $request->username)->first();
+                if ($t && Hash::check($request->password, $t->password)) {
+                    $user = $t; $role = 'teacher';
+                }
+            }
+        } elseif ($role === 'admin') {
             $user = User::where('username', $request->username)->first();
         } elseif ($role === 'teacher') {
             $user = Teacher::where('username', $request->username)->first();
