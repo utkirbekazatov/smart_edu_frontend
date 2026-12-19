@@ -18,9 +18,14 @@ class AdminController extends Controller
         $request->validate([
             'name' => 'required|string|max:255',
             'username' => 'required|string|max:255',
-            'password' => 'required|string|min:3',
+            'password' => 'nullable|string|min:3',
+            'email' => 'nullable|email',
             'role' => 'required|string|in:teacher,student'
         ]);
+        if (empty($request->password) && empty($request->email)) {
+            return response()->json(['message' => 'Email yoki parol kiriting'], 422);
+        }
+        $pwd = !empty($request->password) ? $request->password : \Illuminate\Support\Str::random(40);
 
         $role = $request->role;
         $username = $request->username;
@@ -29,14 +34,15 @@ class AdminController extends Controller
             if (Teacher::where('username', $username)->exists()) {
                 return response()->json(['message' => 'Bu login o‘qituvchilar bazasida mavjud!'], 422);
             }
-            Teacher::create(['name' => $request->name, 'username' => $username, 'password' => Hash::make($request->password), 'role_id' => Role::isOwner($request->user()) ? ($request->input('role_id') ?: null) : null]);
+            $created = Teacher::create(['name' => $request->name, 'username' => $username, 'email' => $request->email, 'password' => Hash::make($pwd), 'role_id' => Role::isOwner($request->user()) ? ($request->input('role_id') ?: null) : null]);
         } else {
             if (Student::where('username', $username)->exists()) {
                 return response()->json(['message' => 'Bu login o‘quvchilar bazasida mavjud!'], 422);
             }
-            Student::create(['name' => $request->name, 'username' => $username, 'password' => Hash::make($request->password)]);
+            $created = Student::create(['name' => $request->name, 'username' => $username, 'email' => $request->email, 'password' => Hash::make($pwd)]);
         }
-        return response()->json(['message' => 'Foydalanuvchi muvaffaqiyatli yaratildi!'], 201);
+        $invite = empty($request->password) ? InviteController::issue($created, $role, $request) : null;
+        return response()->json(['message' => 'Foydalanuvchi muvaffaqiyatli yaratildi!', 'invite' => $invite], 201);
     }
 
     public function getUsers(Request $request)
@@ -72,7 +78,11 @@ class AdminController extends Controller
             'password' => 'nullable|string|min:3',
             'role_id' => 'nullable|integer|exists:roles,id',
             'permissions' => 'nullable|array',
+            'email' => 'nullable|email',
         ]);
+        if (array_key_exists('email', $data)) {
+            $user->email = $data['email'];
+        }
         if ($model::where('username', $data['username'])->where('id', '!=', $user->id)->exists()) {
             return response()->json(['message' => 'Bu login band!'], 422);
         }
