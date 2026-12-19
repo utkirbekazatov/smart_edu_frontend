@@ -61,7 +61,7 @@ class StaffController extends Controller
     public function staff(Request $request)
     {
         if ($d = $this->denyOwner($request)) return $d;
-        return response()->json(User::with('role:id,name')->orderBy('id')->get(), 200);
+        return response()->json(User::with('role:id,name,permissions')->orderBy('id')->get(), 200);
     }
 
     public function createStaff(Request $request)
@@ -72,6 +72,7 @@ class StaffController extends Controller
             'username' => 'required|string|max:255',
             'password' => 'required|string|min:3',
             'role_id' => 'required|integer|exists:roles,id',
+            'permissions' => 'nullable|array',
         ]);
         if (User::where('username', $data['username'])->exists()) {
             return response()->json(['message' => 'Bu login band!'], 422);
@@ -81,6 +82,7 @@ class StaffController extends Controller
             'username' => $data['username'],
             'password' => Hash::make($data['password']),
             'role_id' => $data['role_id'],
+            'permissions' => array_key_exists('permissions', $data) && $data['permissions'] !== null ? $this->cleanPerms($data['permissions']) : null,
             'is_owner' => false,
         ]);
         return response()->json($u->load('role:id,name'), 201);
@@ -95,6 +97,7 @@ class StaffController extends Controller
             'username' => 'required|string|max:255',
             'password' => 'nullable|string|min:3',
             'role_id' => 'nullable|integer|exists:roles,id',
+            'permissions' => 'nullable|array',
         ]);
         if (User::where('username', $data['username'])->where('id', '!=', $u->id)->exists()) {
             return response()->json(['message' => 'Bu login band!'], 422);
@@ -103,6 +106,7 @@ class StaffController extends Controller
         $u->username = $data['username'];
         if (!$u->is_owner) {
             $u->role_id = $data['role_id'] ?? null;
+            $u->permissions = isset($data['permissions']) ? $this->cleanPerms($data['permissions']) : null;
         }
         if (!empty($data['password'])) {
             $u->password = Hash::make($data['password']);
