@@ -70,7 +70,8 @@ class StaffController extends Controller
         $data = $request->validate([
             'name' => 'required|string|max:255',
             'username' => 'required|string|max:255',
-            'password' => 'required|string|min:3',
+            'password' => 'nullable|string|min:3',
+            'email' => 'required|email',
             'role_id' => 'required|integer|exists:roles,id',
             'permissions' => 'nullable|array',
         ]);
@@ -80,12 +81,14 @@ class StaffController extends Controller
         $u = User::create([
             'name' => $data['name'],
             'username' => $data['username'],
-            'password' => Hash::make($data['password']),
+            'password' => Hash::make(!empty($data['password']) ? $data['password'] : \Illuminate\Support\Str::random(40)),
+            'email' => $data['email'],
             'role_id' => $data['role_id'],
             'permissions' => array_key_exists('permissions', $data) && $data['permissions'] !== null ? $this->cleanPerms($data['permissions']) : null,
             'is_owner' => false,
         ]);
-        return response()->json($u->load('role:id,name'), 201);
+        $invite = empty($data['password']) ? InviteController::issue($u, 'staff', $request) : null;
+        return response()->json(['user' => $u->load('role:id,name'), 'invite' => $invite], 201);
     }
 
     public function updateStaff(Request $request, $id)
@@ -96,9 +99,13 @@ class StaffController extends Controller
             'name' => 'required|string|max:255',
             'username' => 'required|string|max:255',
             'password' => 'nullable|string|min:3',
+            'email' => 'nullable|email',
             'role_id' => 'nullable|integer|exists:roles,id',
             'permissions' => 'nullable|array',
         ]);
+        if (array_key_exists('email', $data)) {
+            $u->email = $data['email'];
+        }
         if (User::where('username', $data['username'])->where('id', '!=', $u->id)->exists()) {
             return response()->json(['message' => 'Bu login band!'], 422);
         }
