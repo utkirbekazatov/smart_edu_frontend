@@ -7,6 +7,7 @@ use App\Http\Controllers\EducationController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\StaffController;
+use App\Http\Controllers\InviteController;
 
 Route::post('/login', [AuthController::class, 'login']);
 
@@ -14,6 +15,8 @@ Route::post('/login', [AuthController::class, 'login']);
 Route::get('/public/overview', [PublicController::class, 'overview']);
 
 // Kompaniya brendi (ochiq o'qish)
+Route::get('/invite/{kind}/{token}', [InviteController::class, 'show']);
+Route::post('/invite/{kind}/{token}', [InviteController::class, 'accept']);
 Route::get('/company', [CompanyController::class, 'show']);
 
 Route::middleware('auth:sanctum')->group(function () {
@@ -46,6 +49,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::delete('/admin/groups/{id}', [EducationController::class, 'deleteGroup']);
 
     // Faqat owner: rollar va xodimlar
+    Route::post('/admin/invite/{kind}/{id}', [InviteController::class, 'resend']);
+
     Route::get('/admin/roles', [StaffController::class, 'roles']);
     Route::post('/admin/roles', [StaffController::class, 'createRole']);
     Route::put('/admin/roles/{id}', [StaffController::class, 'updateRole']);
