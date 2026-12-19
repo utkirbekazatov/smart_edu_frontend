@@ -29,7 +29,7 @@ class AdminController extends Controller
             if (Teacher::where('username', $username)->exists()) {
                 return response()->json(['message' => 'Bu login o‘qituvchilar bazasida mavjud!'], 422);
             }
-            Teacher::create(['name' => $request->name, 'username' => $username, 'password' => Hash::make($request->password)]);
+            Teacher::create(['name' => $request->name, 'username' => $username, 'password' => Hash::make($request->password), 'role_id' => Role::isOwner($request->user()) ? ($request->input('role_id') ?: null) : null]);
         } else {
             if (Student::where('username', $username)->exists()) {
                 return response()->json(['message' => 'Bu login o‘quvchilar bazasida mavjud!'], 422);
@@ -42,7 +42,7 @@ class AdminController extends Controller
     public function getUsers(Request $request)
     {
         $u = $request->user();
-        $teachers = Role::can($u, 'teachers.view') ? Teacher::all() : [];
+        $teachers = Role::can($u, 'teachers.view') ? Teacher::with('role:id,name')->get() : [];
         if (!Role::can($u, 'students.view')) {
             $students = [];
         } elseif ($u instanceof Teacher) {
@@ -70,6 +70,7 @@ class AdminController extends Controller
             'name' => 'required|string|max:255',
             'username' => 'required|string|max:255',
             'password' => 'nullable|string|min:3',
+            'role_id' => 'nullable|integer|exists:roles,id',
         ]);
         if ($model::where('username', $data['username'])->where('id', '!=', $user->id)->exists()) {
             return response()->json(['message' => 'Bu login band!'], 422);
@@ -78,6 +79,10 @@ class AdminController extends Controller
         $user->username = $data['username'];
         if (!empty($data['password'])) {
             $user->password = Hash::make($data['password']);
+        }
+        // Faqat owner o'qituvchiga rol (ruxsatlar) bera oladi
+        if ($role === 'teacher' && Role::isOwner($request->user())) {
+            $user->role_id = $data['role_id'] ?? null;
         }
         $user->save();
         return response()->json($user, 200);
