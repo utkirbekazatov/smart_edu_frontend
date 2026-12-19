@@ -23,6 +23,11 @@ class Role extends Model
         return $this->hasMany(User::class);
     }
 
+    public function teachers()
+    {
+        return $this->hasMany(Teacher::class);
+    }
+
     // Kirgan foydalanuvchining ruxsatlari ro'yxati
     public static function permsFor($u): array
     {
@@ -34,7 +39,11 @@ class Role extends Model
             return array_values(array_intersect(self::ALL, $p));
         }
         if ($u instanceof Teacher) {
-            // O'qituvchi: faqat o'z guruhlari va o'quvchilarini ko'radi
+            // Rol berilgan bo'lsa, shu rolning ruxsatlari; aks holda standart
+            if ($u->role) {
+                return array_values(array_intersect(self::ALL, $u->role->permissions ?? []));
+            }
+            // Standart: o'z guruhlari va o'quvchilarini ko'radi
             return ['students.view', 'groups.view', 'courses.view'];
         }
         return [];
