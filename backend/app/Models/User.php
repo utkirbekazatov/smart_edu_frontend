@@ -15,6 +15,7 @@ class User extends Authenticatable
         'password',
         'role_id',
         'is_owner',
+        'permissions',
     ];
 
     protected $hidden = [
@@ -23,6 +24,7 @@ class User extends Authenticatable
 
     protected $casts = [
         'is_owner' => 'boolean',
+        'permissions' => 'array',
     ];
 
     public function role()
