@@ -6,6 +6,7 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\EducationController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\StaffController;
 
 Route::post('/login', [AuthController::class, 'login']);
 
@@ -23,28 +24,34 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/courses', [EducationController::class, 'getCourses']);
     Route::get('/groups', [EducationController::class, 'getGroups']);
 
-    // FAQAT administrator
-    Route::middleware([function ($request, $next) {
-        if (!($request->user() instanceof \App\Models\User)) {
-            return response()->json(['message' => 'Bu amal faqat administrator uchun'], 403);
-        }
-        return $next($request);
-    }])->group(function () {
-        Route::put('/admin/company', [CompanyController::class, 'update']);
+    // Joriy foydalanuvchi va ruxsatlari
+    Route::get('/me', [AuthController::class, 'me']);
 
-        Route::post('/admin/create-user', [AdminController::class, 'createUser']);
-        Route::get('/admin/users', [AdminController::class, 'getUsers']);
-        Route::put('/admin/users/{role}/{id}', [AdminController::class, 'updateUser']);
-        Route::delete('/admin/users/{role}/{id}', [AdminController::class, 'deleteUser']);
-        Route::post('/admin/reset-password', [AdminController::class, 'resetPassword']);
+    // Ruxsatlar har bir controller ichida tekshiriladi
+    Route::put('/admin/company', [CompanyController::class, 'update']);
 
-        Route::post('/admin/courses', [EducationController::class, 'createCourse']);
-        Route::put('/admin/courses/{id}', [EducationController::class, 'updateCourse']);
-        Route::delete('/admin/courses/{id}', [EducationController::class, 'deleteCourse']);
+    Route::post('/admin/create-user', [AdminController::class, 'createUser']);
+    Route::get('/admin/users', [AdminController::class, 'getUsers']);
+    Route::put('/admin/users/{role}/{id}', [AdminController::class, 'updateUser']);
+    Route::delete('/admin/users/{role}/{id}', [AdminController::class, 'deleteUser']);
+    Route::post('/admin/reset-password', [AdminController::class, 'resetPassword']);
 
-        Route::post('/admin/groups', [EducationController::class, 'createGroup']);
-        Route::put('/admin/groups/{id}/students', [EducationController::class, 'setGroupStudents']);
-        Route::put('/admin/groups/{id}', [EducationController::class, 'updateGroup']);
-        Route::delete('/admin/groups/{id}', [EducationController::class, 'deleteGroup']);
-    });
+    Route::post('/admin/courses', [EducationController::class, 'createCourse']);
+    Route::put('/admin/courses/{id}', [EducationController::class, 'updateCourse']);
+    Route::delete('/admin/courses/{id}', [EducationController::class, 'deleteCourse']);
+
+    Route::post('/admin/groups', [EducationController::class, 'createGroup']);
+    Route::put('/admin/groups/{id}/students', [EducationController::class, 'setGroupStudents']);
+    Route::put('/admin/groups/{id}', [EducationController::class, 'updateGroup']);
+    Route::delete('/admin/groups/{id}', [EducationController::class, 'deleteGroup']);
+
+    // Faqat owner: rollar va xodimlar
+    Route::get('/admin/roles', [StaffController::class, 'roles']);
+    Route::post('/admin/roles', [StaffController::class, 'createRole']);
+    Route::put('/admin/roles/{id}', [StaffController::class, 'updateRole']);
+    Route::delete('/admin/roles/{id}', [StaffController::class, 'deleteRole']);
+    Route::get('/admin/staff', [StaffController::class, 'staff']);
+    Route::post('/admin/staff', [StaffController::class, 'createStaff']);
+    Route::put('/admin/staff/{id}', [StaffController::class, 'updateStaff']);
+    Route::delete('/admin/staff/{id}', [StaffController::class, 'deleteStaff']);
 });
