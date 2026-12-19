@@ -6,7 +6,6 @@ use App\Http\Controllers\AdminController;
 use App\Http\Controllers\EducationController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\CompanyController;
-use App\Http\Middleware\AdminOnly;
 
 Route::post('/login', [AuthController::class, 'login']);
 
@@ -25,7 +24,12 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/groups', [EducationController::class, 'getGroups']);
 
     // FAQAT administrator
-    Route::middleware(AdminOnly::class)->group(function () {
+    Route::middleware([function ($request, $next) {
+        if (!($request->user() instanceof \App\Models\User)) {
+            return response()->json(['message' => 'Bu amal faqat administrator uchun'], 403);
+        }
+        return $next($request);
+    }])->group(function () {
         Route::put('/admin/company', [CompanyController::class, 'update']);
 
         Route::post('/admin/create-user', [AdminController::class, 'createUser']);
