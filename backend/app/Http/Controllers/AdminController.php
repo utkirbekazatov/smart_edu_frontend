@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use App\Models\Teacher;
 use App\Models\Student;
+use App\Models\Role;
 
 class AdminController extends Controller
 {
@@ -13,6 +14,7 @@ class AdminController extends Controller
 
     public function createUser(Request $request)
     {
+        if ($d = $this->deny($request, $request->input('role') === 'teacher' ? 'teachers.edit' : 'students.edit')) return $d;
         $request->validate([
             'name' => 'required|string|max:255',
             'username' => 'required|string|max:255',
@@ -37,9 +39,19 @@ class AdminController extends Controller
         return response()->json(['message' => 'Foydalanuvchi muvaffaqiyatli yaratildi!'], 201);
     }
 
-    public function getUsers()
+    public function getUsers(Request $request)
     {
-        return response()->json(['teachers' => Teacher::all(), 'students' => Student::all()], 200);
+        $u = $request->user();
+        $teachers = Role::can($u, 'teachers.view') ? Teacher::all() : [];
+        if (!Role::can($u, 'students.view')) {
+            $students = [];
+        } elseif ($u instanceof Teacher) {
+            // O'qituvchi faqat o'z guruhlaridagi o'quvchilarni ko'radi
+            $students = Student::whereHas('groups', function ($q) use ($u) { $q->where('teacher_id', $u->id); })->get();
+        } else {
+            $students = Student::all();
+        }
+        return response()->json(['teachers' => $teachers, 'students' => $students], 200);
     }
 
     // Foydalanuvchini tahrirlash (ism, login, ixtiyoriy yangi parol)
@@ -48,6 +60,7 @@ class AdminController extends Controller
         if (!in_array($role, ['teacher', 'student'], true)) {
             return response()->json(['message' => 'Noto‘g‘ri rol'], 422);
         }
+        if ($d = $this->deny($request, $role . 's.edit')) return $d;
         $model = $role === 'teacher' ? Teacher::class : Student::class;
         $user = $model::find($id);
         if (!$user) {
@@ -70,8 +83,9 @@ class AdminController extends Controller
         return response()->json($user, 200);
     }
 
-    public function deleteUser($role, $id)
+    public function deleteUser(Request $request, $role, $id)
     {
+        if ($d = $this->deny($request, $role . 's.edit')) return $d;
         if ($role === 'teacher') { Teacher::destroy($id); } 
         elseif ($role === 'student') { Student::destroy($id); }
         return response()->json(['message' => 'Muvaffaqiyatli o‘chirildi!'], 200);
@@ -86,6 +100,8 @@ class AdminController extends Controller
             'role' => 'required|string|in:teacher,student',
             'new_password' => 'required|string|min:3'
         ]);
+
+        if ($d = $this->deny($request, $request->role . 's.edit')) return $d;
 
         if ($request->role === 'teacher') {
             $user = Teacher::find($request->id);
