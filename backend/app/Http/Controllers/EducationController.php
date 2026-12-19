@@ -36,8 +36,24 @@ class EducationController extends Controller
     }
 
     // Guruhlarni o'qituvchi va kurs nomi bilan birga ko'rish
-    public function getGroups() {
-        return response()->json(Group::with(['course', 'teacher'])->get(), 200);
+    public function getGroups(Request $request) {
+        $query = Group::with(['course', 'teacher'])->withCount('students');
+        // O'quvchilar ro'yxatini faqat administrator ko'radi
+        if ($request->user() instanceof \App\Models\User) {
+            $query->with('students:id,name,username');
+        }
+        return response()->json($query->get(), 200);
+    }
+
+    // Guruh o'quvchilarini belgilash (to'liq ro'yxat yuboriladi)
+    public function setGroupStudents(Request $request, $id) {
+        $group = Group::findOrFail($id);
+        $data = $request->validate([
+            'student_ids' => 'present|array',
+            'student_ids.*' => 'integer|exists:students,id',
+        ]);
+        $group->students()->sync($data['student_ids']);
+        return response()->json($group->load(['course', 'teacher', 'students:id,name,username'])->loadCount('students'), 200);
     }
 
     // Kursni tahrirlash
