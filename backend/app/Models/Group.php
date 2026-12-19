@@ -19,4 +19,10 @@ class Group extends Model
     {
         return $this->belongsTo(Teacher::class);
     }
+
+    // Guruhdagi o'quvchilar
+    public function students()
+    {
+        return $this->belongsToMany(Student::class, 'group_student')->withTimestamps();
+    }
 }
