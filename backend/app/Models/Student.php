@@ -7,7 +7,7 @@ use Laravel\Sanctum\HasApiTokens;
 
 class Student extends Authenticatable
 {
-    use HasApiTokens;
+    use HasApiTokens, HasInvite;
 
     protected $fillable = [
         'name',
