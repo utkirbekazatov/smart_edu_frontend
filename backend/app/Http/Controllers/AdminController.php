@@ -42,7 +42,7 @@ class AdminController extends Controller
     public function getUsers(Request $request)
     {
         $u = $request->user();
-        $teachers = Role::can($u, 'teachers.view') ? Teacher::with('role:id,name')->get() : [];
+        $teachers = Role::can($u, 'teachers.view') ? Teacher::with('role:id,name,permissions')->get() : [];
         if (!Role::can($u, 'students.view')) {
             $students = [];
         } elseif ($u instanceof Teacher) {
@@ -71,6 +71,7 @@ class AdminController extends Controller
             'username' => 'required|string|max:255',
             'password' => 'nullable|string|min:3',
             'role_id' => 'nullable|integer|exists:roles,id',
+            'permissions' => 'nullable|array',
         ]);
         if ($model::where('username', $data['username'])->where('id', '!=', $user->id)->exists()) {
             return response()->json(['message' => 'Bu login band!'], 422);
@@ -83,6 +84,7 @@ class AdminController extends Controller
         // Faqat owner o'qituvchiga rol (ruxsatlar) bera oladi
         if ($role === 'teacher' && Role::isOwner($request->user())) {
             $user->role_id = $data['role_id'] ?? null;
+            $user->permissions = isset($data['permissions']) ? array_values(array_intersect(Role::ALL, $data['permissions'])) : null;
         }
         $user->save();
         return response()->json($user, 200);
