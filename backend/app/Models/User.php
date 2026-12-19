@@ -13,9 +13,20 @@ class User extends Authenticatable
         'name',
         'username',
         'password',
+        'role_id',
+        'is_owner',
     ];
 
     protected $hidden = [
         'password',
     ];
+
+    protected $casts = [
+        'is_owner' => 'boolean',
+    ];
+
+    public function role()
+    {
+        return $this->belongsTo(Role::class);
+    }
 }
