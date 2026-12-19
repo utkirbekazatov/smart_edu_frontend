@@ -5,6 +5,8 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Course;
 use App\Models\Group;
+use App\Models\Role;
+use App\Models\Teacher;
 
 class EducationController extends Controller
 {
@@ -15,6 +17,7 @@ class EducationController extends Controller
 
     // Yangi kurs qo'shish (Faqat Super-Admin uchun)
     public function createCourse(Request $request) {
+        if ($d = $this->deny($request, 'courses.edit')) return $d;
         $data = $request->validate([
             'name' => 'required|string',
             'description' => 'nullable|string',
@@ -25,6 +28,7 @@ class EducationController extends Controller
 
     // Guruh yaratish (Reception Admin uchun)
     public function createGroup(Request $request) {
+        if ($d = $this->deny($request, 'groups.edit')) return $d;
         $data = $request->validate([
             'name' => 'required|string',
             'course_id' => 'required|exists:courses,id',
@@ -37,9 +41,12 @@ class EducationController extends Controller
 
     // Guruhlarni o'qituvchi va kurs nomi bilan birga ko'rish
     public function getGroups(Request $request) {
+        $u = $request->user();
         $query = Group::with(['course', 'teacher'])->withCount('students');
-        // O'quvchilar ro'yxatini faqat administrator ko'radi
-        if ($request->user() instanceof \App\Models\User) {
+        if ($u instanceof Teacher) {
+            // O'qituvchi faqat o'z guruhlarini (o'quvchilari bilan) ko'radi
+            $query->where('teacher_id', $u->id)->with('students:id,name,username');
+        } elseif (Role::can($u, 'groups.view')) {
             $query->with('students:id,name,username');
         }
         return response()->json($query->get(), 200);
@@ -47,6 +54,7 @@ class EducationController extends Controller
 
     // Guruh o'quvchilarini belgilash (to'liq ro'yxat yuboriladi)
     public function setGroupStudents(Request $request, $id) {
+        if ($d = $this->deny($request, 'groups.edit')) return $d;
         $group = Group::findOrFail($id);
         $data = $request->validate([
             'student_ids' => 'present|array',
@@ -58,6 +66,7 @@ class EducationController extends Controller
 
     // Kursni tahrirlash
     public function updateCourse(Request $request, $id) {
+        if ($d = $this->deny($request, 'courses.edit')) return $d;
         $course = Course::findOrFail($id);
         $data = $request->validate([
             'name' => 'required|string',
@@ -69,13 +78,15 @@ class EducationController extends Controller
     }
 
     // Kursni o'chirish (unga tegishli guruhlar ham o'chadi)
-    public function deleteCourse($id) {
+    public function deleteCourse(Request $request, $id) {
+        if ($d = $this->deny($request, 'courses.edit')) return $d;
         Course::findOrFail($id)->delete();
         return response()->json(['message' => 'Kurs o‘chirildi'], 200);
     }
 
     // Guruhni tahrirlash
     public function updateGroup(Request $request, $id) {
+        if ($d = $this->deny($request, 'groups.edit')) return $d;
         $group = Group::findOrFail($id);
         $data = $request->validate([
             'name' => 'required|string',
@@ -89,7 +100,8 @@ class EducationController extends Controller
     }
 
     // Guruhni o'chirish
-    public function deleteGroup($id) {
+    public function deleteGroup(Request $request, $id) {
+        if ($d = $this->deny($request, 'groups.edit')) return $d;
         Group::findOrFail($id)->delete();
         return response()->json(['message' => 'Guruh o‘chirildi'], 200);
     }
