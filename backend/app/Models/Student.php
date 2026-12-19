@@ -18,4 +18,10 @@ class Student extends Authenticatable
     protected $hidden = [
         'password',
     ];
+
+    // O'quvchi qatnashadigan guruhlar
+    public function groups()
+    {
+        return $this->belongsToMany(Group::class, 'group_student')->withTimestamps();
+    }
 }
