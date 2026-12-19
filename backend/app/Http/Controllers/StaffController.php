@@ -25,7 +25,7 @@ class StaffController extends Controller
     public function roles(Request $request)
     {
         if ($d = $this->denyOwner($request)) return $d;
-        $roles = Role::withCount('users')->get();
+        $roles = Role::withCount(['users', 'teachers'])->get()->each(function ($r) { $r->users_count = $r->users_count + $r->teachers_count; });
         return response()->json(['roles' => $roles, 'all' => Role::ALL], 200);
     }
 
@@ -50,7 +50,7 @@ class StaffController extends Controller
     {
         if ($d = $this->denyOwner($request)) return $d;
         $role = Role::findOrFail($id);
-        if ($role->users()->count() > 0) {
+        if ($role->users()->count() + $role->teachers()->count() > 0) {
             return response()->json(['message' => "Bu rolda xodimlar bor. Avval ularni boshqa rolga o'tkazing."], 422);
         }
         $role->delete();
