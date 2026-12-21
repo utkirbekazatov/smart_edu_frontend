@@ -14,6 +14,6 @@ trait HasInvite
 
     public function getInvitePendingAttribute()
     {
-        return !empty($this->attributes['invite_token']);
+        return !empty($this->attributes['invite_token'] ?? null);
     }
 }
