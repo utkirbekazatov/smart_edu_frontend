@@ -42,11 +42,18 @@ class EducationController extends Controller
     // Guruhlarni o'qituvchi va kurs nomi bilan birga ko'rish
     public function getGroups(Request $request) {
         $u = $request->user();
-        $query = Group::with(['course', 'teacher'])->withCount('students');
+        $hasPivot = \Illuminate\Support\Facades\Schema::hasTable('group_student');
+        $query = Group::with(['course', 'teacher']);
+        if ($hasPivot) {
+            $query->withCount('students');
+        }
         if ($u instanceof Teacher) {
-            // O'qituvchi faqat o'z guruhlarini (o'quvchilari bilan) ko'radi
-            $query->where('teacher_id', $u->id)->with('students:id,name,username');
-        } elseif (Role::can($u, 'groups.view')) {
+            // O'qituvchi faqat o'z guruhlarini ko'radi
+            $query->where('teacher_id', $u->id);
+            if ($hasPivot) {
+                $query->with('students:id,name,username');
+            }
+        } elseif ($hasPivot && Role::can($u, 'groups.view')) {
             $query->with('students:id,name,username');
         }
         return response()->json($query->get(), 200);
