@@ -53,9 +53,13 @@ class AdminController extends Controller
             'username' => ['required', 'string', 'max:100'],
             'role' => ['required', Rule::in(['student', 'teacher'])],
             'password' => ['nullable', 'string', 'min:3'],
-            'email' => ['nullable', 'email', 'max:255'],
+            'email' => ['required', 'email', 'max:255'],
             'role_id' => ['nullable', 'integer', 'exists:roles,id'],
             'permissions' => ['nullable', 'array'],
+        ], [
+            'email.required' => 'Email manzilini kiriting.',
+            'email.email' => "Email manzili noto'g'ri kiritildi.",
+            'email.max' => "Email manzili 255 belgidan oshmasin.",
         ]);
 
         $role = $data['role'];
@@ -70,21 +74,17 @@ class AdminController extends Controller
             'username' => [Rule::unique($table, 'username')],
         ]);
 
-        if (empty($data['password']) && empty($data['email'])) {
-            return response()->json([
-                'message' => 'Parol yoki email kiriting.',
-            ], 422);
-        }
+        $email = strtolower(trim($data['email']));
 
         $payload = [
             'name' => $data['name'],
             'username' => $data['username'],
-            'email' => $data['email'] ?? null,
+            'email' => $email,
             'password' => Hash::make($data['password'] ?: Str::random(32)),
         ];
 
         $inviteToken = null;
-        if (empty($data['password']) && ! empty($data['email'])) {
+        if (empty($data['password'])) {
             $inviteToken = Str::random(48);
             $payload['invite_token'] = $inviteToken;
             $payload['invite_expires_at'] = now()->addHours(72);
@@ -141,18 +141,20 @@ class AdminController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'max:255'],
             'username' => ['required', 'string', 'max:100', Rule::unique($table, 'username')->ignore($user->id)],
-            'email' => ['nullable', 'email', 'max:255'],
+            'email' => ['required', 'email', 'max:255'],
             'password' => ['nullable', 'string', 'min:3'],
             'role_id' => ['nullable', 'integer', 'exists:roles,id'],
             'permissions' => ['nullable', 'array'],
+        ], [
+            'email.required' => 'Email manzilini kiriting.',
+            'email.email' => "Email manzili noto'g'ri kiritildi.",
+            'email.max' => "Email manzili 255 belgidan oshmasin.",
         ]);
 
         $user->name = $data['name'];
         $user->username = $data['username'];
+        $user->email = strtolower(trim($data['email']));
 
-        if (array_key_exists('email', $data)) {
-            $user->email = $data['email'];
-        }
         if (! empty($data['password'])) {
             $user->password = Hash::make($data['password']);
             $user->invite_token = null;
