@@ -71,9 +71,13 @@ class StaffController extends Controller
             'name' => 'required|string|max:255',
             'username' => 'required|string|max:255',
             'password' => 'nullable|string|min:3',
-            'email' => 'required|email',
+            'email' => 'required|email|max:255',
             'role_id' => 'required|integer|exists:roles,id',
             'permissions' => 'nullable|array',
+        ], [
+            'email.required' => 'Email manzilini kiriting.',
+            'email.email' => "Email manzili noto'g'ri kiritildi.",
+            'email.max' => "Email manzili 255 belgidan oshmasin.",
         ]);
         if (User::where('username', $data['username'])->exists()) {
             return response()->json(['message' => 'Bu login band!'], 422);
@@ -82,7 +86,7 @@ class StaffController extends Controller
             'name' => $data['name'],
             'username' => $data['username'],
             'password' => Hash::make(!empty($data['password']) ? $data['password'] : \Illuminate\Support\Str::random(40)),
-            'email' => $data['email'],
+            'email' => strtolower(trim($data['email'])),
             'role_id' => $data['role_id'],
             'permissions' => array_key_exists('permissions', $data) && $data['permissions'] !== null ? $this->cleanPerms($data['permissions']) : null,
             'is_owner' => false,
@@ -99,18 +103,20 @@ class StaffController extends Controller
             'name' => 'required|string|max:255',
             'username' => 'required|string|max:255',
             'password' => 'nullable|string|min:3',
-            'email' => 'nullable|email',
+            'email' => 'required|email|max:255',
             'role_id' => 'nullable|integer|exists:roles,id',
             'permissions' => 'nullable|array',
+        ], [
+            'email.required' => 'Email manzilini kiriting.',
+            'email.email' => "Email manzili noto'g'ri kiritildi.",
+            'email.max' => "Email manzili 255 belgidan oshmasin.",
         ]);
-        if (array_key_exists('email', $data)) {
-            $u->email = $data['email'];
-        }
         if (User::where('username', $data['username'])->where('id', '!=', $u->id)->exists()) {
             return response()->json(['message' => 'Bu login band!'], 422);
         }
         $u->name = $data['name'];
         $u->username = $data['username'];
+        $u->email = strtolower(trim($data['email']));
         if (!$u->is_owner) {
             $u->role_id = $data['role_id'] ?? null;
             $u->permissions = isset($data['permissions']) ? $this->cleanPerms($data['permissions']) : null;
