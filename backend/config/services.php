@@ -2,6 +2,15 @@
 
 return [
 
+    'frontend_url' => env('FRONTEND_URL'),
+    'brevo_key' => env('BREVO_API_KEY'),
+    'mail_from' => env('MAIL_FROM_ADDRESS'),
+    'owner' => [
+        'email' => env('OWNER_EMAIL'),
+        'password' => env('OWNER_PASSWORD'),
+        'center' => env('CENTER_NAME', 'SmartEdu'),
+    ],
+
     /*
     |--------------------------------------------------------------------------
     | Third Party Services

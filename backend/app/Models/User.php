@@ -7,28 +7,20 @@ use Laravel\Sanctum\HasApiTokens;
 
 class User extends Authenticatable
 {
-    use HasApiTokens, HasInvite;
+    use HasApiTokens;
 
-    protected $fillable = [
-        'name',
-        'username',
-        'password',
-        'role_id',
-        'is_owner',
-        'permissions',
-    ];
+    protected $fillable = ['name', 'email', 'password'];
 
-    protected $hidden = [
-        'password',
-    ];
+    protected $hidden = ['password'];
 
-    protected $casts = [
-        'is_owner' => 'boolean',
-        'permissions' => 'array',
-    ];
-
-    public function role()
+    public function memberships()
     {
-        return $this->belongsTo(Role::class);
+        return $this->hasMany(Membership::class);
+    }
+
+    // Owner va admin uchun 2FA har doim majburiy
+    public function requiresCodeAlways(): bool
+    {
+        return $this->memberships()->whereIn('role', ['owner', 'admin'])->exists();
     }
 }

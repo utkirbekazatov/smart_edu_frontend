@@ -2,99 +2,134 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Hash;
+use App\Models\AuthLink;
+use App\Models\EmailCode;
+use App\Models\TrustedDevice;
 use App\Models\User;
-use App\Models\Teacher;
-use App\Models\Student;
-use App\Models\Role;
+use App\Services\AuthLinks;
+use App\Services\Mailer;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Str;
 
 class AuthController extends Controller
 {
-    public function login(Request $request)
+    // 1-qadam: email + parol
+    public function login(Request $request, Mailer $mailer)
     {
-        $request->validate([
-            'username' => 'required|string',
-            'password' => 'required|string',
-            'role' => 'required|string|in:admin,teacher,student,staff'
-        ]);
+        $data = $request->validate(['email' => 'required|email', 'password' => 'required|string', 'device_token' => 'nullable|string']);
+        $user = User::where('email', Str::lower($data['email']))->first();
 
-        $role = $request->role;
-        $user = null;
-
-        // Tanlangan rolga qarab mos jadvaldan izlaymiz
-        if ($role === 'staff') {
-            // Xodim: avval admin/xodimlar jadvali, keyin o'qituvchilar jadvalidan izlanadi
-            $u = User::where('username', $request->username)->first();
-            if ($u && Hash::check($request->password, $u->password)) {
-                $user = $u; $role = 'admin';
-            } else {
-                $t = Teacher::where('username', $request->username)->first();
-                if ($t && Hash::check($request->password, $t->password)) {
-                    $user = $t; $role = 'teacher';
-                }
-            }
-        } elseif ($role === 'admin') {
-            $user = User::where('username', $request->username)->first();
-        } elseif ($role === 'teacher') {
-            $user = Teacher::where('username', $request->username)->first();
-        } elseif ($role === 'student') {
-            $user = Student::where('username', $request->username)->first();
+        if (! $user || ! $user->password || ! Hash::check($data['password'], $user->password)) {
+            return response()->json(['message' => 'Email yoki parol xato'], 401);
         }
 
-        // Agar foydalanuvchi topilmasa yoki parol noto'g'ri bo'lsa
-        if (!$user || !Hash::check($request->password, $user->password)) {
-            return response()->json(['message' => 'Login yoki parol xato!'], 401);
+        if (! $user->requiresCodeAlways() && ! empty($data['device_token'])
+            && TrustedDevice::where('user_id', $user->id)->where('token_hash', hash('sha256', $data['device_token']))->where('expires_at', '>', now())->exists()) {
+            return $this->session($user);
         }
 
-        // Sanctum token yaratish
-        $token = $user->createToken('auth_token')->plainTextToken;
+        $code = (string) random_int(100000, 999999);
+        $id = (string) Str::uuid();
+        EmailCode::where('user_id', $user->id)->delete();
+        EmailCode::create(['id' => $id, 'user_id' => $user->id, 'code_hash' => hash_hmac('sha256', $code, config('app.key')), 'expires_at' => now()->addMinutes(5)]);
 
-        return response()->json([
-            'message' => 'Muvaffaqiyatli',
-            'token' => $token,
-            'role' => $role,
-            'user' => $user,
-            'permissions' => Role::permsFor($user),
-            'is_owner' => Role::isOwner($user),
-        ], 200);
+        if (! $mailer->send($user->email, $user->name, 'Kirish kodi', "<p>Kirish kodingiz: <b style=\"font-size:24px\">{$code}</b></p><p>Kod 5 daqiqa amal qiladi.</p>")) {
+            return response()->json(['message' => "Kod yuborilmadi. Birozdan keyin qayta urinib ko'ring."], 503);
+        }
+
+        return response()->json(['two_factor' => true, 'challenge' => $id, 'can_remember' => ! $user->requiresCodeAlways()]);
     }
 
-    // Joriy foydalanuvchi va uning ruxsatlari
+    // 2-qadam: emaildagi kod
+    public function verify(Request $request)
+    {
+        $data = $request->validate(['challenge' => 'required|uuid', 'code' => 'required|digits:6', 'remember' => 'boolean']);
+        $row = EmailCode::find($data['challenge']);
+        $invalid = response()->json(['message' => "Kod noto'g'ri yoki muddati tugagan"], 422);
+
+        // Urinish soni atomik oshiriladi: parallel so'rovlar limitni aylanib o'tolmaydi
+        if (! $row || $row->expires_at->isPast()
+            || ! EmailCode::where('id', $row->id)->where('attempts', '<', 5)->increment('attempts')) {
+            return $invalid;
+        }
+        if (! hash_equals($row->code_hash, hash_hmac('sha256', $data['code'], config('app.key')))) {
+            return $invalid;
+        }
+        // Kod faqat bir marta ishlaydi
+        if (! EmailCode::where('id', $row->id)->delete()) {
+            return $invalid;
+        }
+
+        $user = $row->user;
+        $device = null;
+        if (($data['remember'] ?? false) && ! $user->requiresCodeAlways()) {
+            $device = Str::random(48);
+            TrustedDevice::create(['user_id' => $user->id, 'token_hash' => hash('sha256', $device), 'expires_at' => now()->addDays(30)]);
+        }
+
+        return $this->session($user, $device);
+    }
+
+    // Javob email bor-yo'qligini oshkor qilmaydi
+    public function forgot(Request $request, AuthLinks $links)
+    {
+        $data = $request->validate(['email' => 'required|email']);
+        if ($user = User::where('email', Str::lower($data['email']))->first()) {
+            $links->send($user, $user->password ? 'reset' : 'invite');
+        }
+
+        return response()->json(['message' => "Agar bu email tizimda bo'lsa, unga havola yuborildi."]);
+    }
+
+    // Taklif yoki tiklash havolasi orqali parol o'rnatish
+    public function setPassword(Request $request)
+    {
+        $data = $request->validate(['token' => 'required|string', 'password' => 'required|string|min:8|confirmed']);
+
+        $ok = DB::transaction(function () use ($data) {
+            $link = AuthLink::where('token_hash', hash('sha256', $data['token']))->where('expires_at', '>', now())->lockForUpdate()->first();
+            if (! $link) {
+                return false;
+            }
+            $user = $link->user;
+            $user->update(['password' => Hash::make($data['password'])]);
+            $user->tokens()->delete();
+            TrustedDevice::where('user_id', $user->id)->delete();
+            EmailCode::where('user_id', $user->id)->delete();
+            AuthLink::where('user_id', $user->id)->delete();
+
+            return true;
+        });
+
+        return $ok
+            ? response()->json(['message' => "Parol o'rnatildi"])
+            : response()->json(['message' => 'Havola yaroqsiz yoki muddati tugagan'], 422);
+    }
+
     public function me(Request $request)
     {
-        $u = $request->user();
-        $kind = $u instanceof User ? ($u->is_owner ? 'owner' : 'staff') : ($u instanceof Teacher ? 'teacher' : 'student');
-        return response()->json([
-            'kind' => $kind,
-            'is_owner' => Role::isOwner($u),
-            'role_name' => $u instanceof User && $u->role ? $u->role->name : null,
-            'permissions' => Role::permsFor($u),
-            'user' => $u,
-        ], 200);
+        return response()->json($this->profile($request->user()));
     }
 
-    // Fayl ichidagi mavjud login funksiyasining pastidan buni qo'shing:
-
-    public function changePassword(Request $request)
+    public function logout(Request $request)
     {
-        $request->validate([
-            'old_password' => 'required|string',
-            'new_password' => 'required|string|min:3'
-        ]);
+        $request->user()->currentAccessToken()->delete();
 
-        // Sanctum orqali kirib turgan joriy foydalanuvchini aniqlaymiz (O'quvchi yoki O'qituvchi)
-        $user = $request->user(); 
+        return response()->json(['message' => 'Chiqildi']);
+    }
 
-        // Eski paroli to'g'riligini tekshiramiz
-        if (!Hash::check($request->old_password, $user->password)) {
-            return response()->json(['message' => 'Eski parol noto‘g‘ri!'], 422);
-        }
+    private function session(User $user, ?string $device = null)
+    {
+        return response()->json([
+            'token' => $user->createToken('web')->plainTextToken,
+            'device_token' => $device,
+        ] + $this->profile($user));
+    }
 
-        // Yangi parolni shifrlab saqlaymiz
-        $user->password = Hash::make($request->new_password);
-        $user->save();
-
-        return response()->json(['message' => 'Parolingiz muvaffaqiyatli o‘zgartirildi!'], 200);
+    private function profile(User $user): array
+    {
+        return ['user' => $user, 'memberships' => $user->memberships()->with('center:id,name')->get()];
     }
 }
