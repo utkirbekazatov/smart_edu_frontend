@@ -13,14 +13,6 @@ use Illuminate\Validation\Rule;
 // Markaz a'zolari. Har bir so'rov faqat foydalanuvchining o'z markazi bilan cheklanadi.
 class MemberController extends Controller
 {
-    private function manager(Request $request, int $center): Membership
-    {
-        $m = $request->user()->memberships()->where('center_id', $center)->whereIn('role', ['owner', 'admin'])->first();
-        abort_unless($m !== null, 403, "Ruxsat yo'q");
-
-        return $m;
-    }
-
     // Owner: admin, o'qituvchi, o'quvchi. Admin: faqat o'qituvchi va o'quvchi.
     private function manageable(Membership $me): array
     {

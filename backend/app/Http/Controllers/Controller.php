@@ -2,24 +2,17 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Role;
+use App\Models\Membership;
+use Illuminate\Http\Request;
 
 abstract class Controller
 {
-    // Ruxsat bo'lmasa 403 javob qaytaradi, bo'lsa null
-    protected function deny($request, string $perm)
+    // Faqat shu markazning owner/admini
+    protected function manager(Request $request, int $center): Membership
     {
-        if (!Role::can($request->user(), $perm)) {
-            return response()->json(['message' => "Sizda bu amal uchun ruxsat yo'q"], 403);
-        }
-        return null;
-    }
+        $m = $request->user()->memberships()->where('center_id', $center)->whereIn('role', ['owner', 'admin'])->first();
+        abort_unless($m !== null, 403, "Ruxsat yo'q");
 
-    protected function denyOwner($request)
-    {
-        if (!Role::isOwner($request->user())) {
-            return response()->json(['message' => "Bu amal faqat egasi (owner) uchun"], 403);
-        }
-        return null;
+        return $m;
     }
 }
