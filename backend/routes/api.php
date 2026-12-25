@@ -6,10 +6,13 @@ use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\GroupController;
 use App\Http\Controllers\PublicController;
+use App\Http\Controllers\CompanyController;
+use App\Http\Controllers\PanelController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/ping', fn () => response()->json(['ok' => true]));
 
+Route::get('/company', [CompanyController::class, 'show']);
 Route::get('/public/overview', [PublicController::class, 'overview']);
 
 Route::middleware('throttle:10,1')->group(function () {
@@ -28,6 +31,27 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/', [MemberController::class, 'store']);
         Route::post('/{id}/invite', [MemberController::class, 'resend'])->middleware('throttle:5,1');
         Route::delete('/{id}', [MemberController::class, 'destroy']);
+    });
+
+    Route::put('/admin/company', [CompanyController::class, 'update']);
+    Route::post('/user/change-password', [PanelController::class, 'changePassword'])->middleware('throttle:5,1');
+
+    Route::controller(PanelController::class)->whereNumber('id')->group(function () {
+        Route::get('/courses', 'courses');
+        Route::get('/groups', 'groups');
+        Route::get('/admin/users', 'users');
+        Route::post('/admin/create-user', 'createUser');
+        Route::put('/admin/users/{role}/{id}', 'updateUser');
+        Route::delete('/admin/users/{role}/{id}', 'deleteUser');
+        Route::post('/admin/invite/{role}/{id}', 'invite')->middleware('throttle:5,1');
+        Route::post('/admin/reset-password', 'resetPassword')->middleware('throttle:5,1');
+        Route::post('/admin/courses', 'createCourse');
+        Route::put('/admin/courses/{id}', 'updateCourse');
+        Route::delete('/admin/courses/{id}', 'deleteCourse');
+        Route::post('/admin/groups', 'saveGroup');
+        Route::put('/admin/groups/{id}', 'saveGroup');
+        Route::put('/admin/groups/{id}/students', 'setStudents');
+        Route::delete('/admin/groups/{id}', 'deleteGroup');
     });
 
     Route::get('/my/groups', [GroupController::class, 'mine']);

@@ -6,5 +6,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Center extends Model
 {
-    protected $fillable = ['name'];
+    protected $fillable = ['name', 'settings'];
+
+    protected $casts = ['settings' => 'array'];
 }
