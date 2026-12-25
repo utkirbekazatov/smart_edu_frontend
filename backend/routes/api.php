@@ -8,6 +8,7 @@ use App\Http\Controllers\GroupController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\PanelController;
+use App\Http\Controllers\StaffController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/ping', fn () => response()->json(['ok' => true]));
@@ -52,6 +53,17 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/admin/groups/{id}', 'saveGroup');
         Route::put('/admin/groups/{id}/students', 'setStudents');
         Route::delete('/admin/groups/{id}', 'deleteGroup');
+    });
+
+    Route::controller(StaffController::class)->prefix('/admin')->whereNumber('id')->group(function () {
+        Route::get('/roles', 'roles');
+        Route::post('/roles', 'createRole');
+        Route::put('/roles/{id}', 'updateRole');
+        Route::delete('/roles/{id}', 'deleteRole');
+        Route::get('/staff', 'staff');
+        Route::post('/staff', 'create')->middleware('throttle:10,1');
+        Route::put('/staff/{id}', 'update');
+        Route::delete('/staff/{id}', 'delete');
     });
 
     Route::get('/my/groups', [GroupController::class, 'mine']);

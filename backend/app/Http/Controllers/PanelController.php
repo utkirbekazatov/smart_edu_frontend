@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AuthLink;
 use App\Models\Center;
 use App\Models\Course;
 use App\Models\Group;
 use App\Models\Membership;
+use App\Models\Role;
 use App\Models\ScheduleSlot;
 use App\Models\TrustedDevice;
 use App\Services\AuthLinks;
@@ -20,10 +22,18 @@ class PanelController extends Controller
 {
     private const DAYS = [1 => 'Du', 2 => 'Se', 3 => 'Ch', 4 => 'Pa', 5 => 'Ju', 6 => 'Sh', 7 => 'Ya'];
 
-    private function center(Request $request): int
+    private function me(Request $request): Membership
     {
-        $m = $request->user()->memberships()->whereIn('role', ['owner', 'admin'])->orderBy('id')->first();
+        $m = self::primary($request->user());
         abort_unless($m !== null, 403, "Ruxsat yo'q");
+
+        return $m;
+    }
+
+    private function need(Request $request, string $perm): int
+    {
+        $m = $this->me($request);
+        abort_unless(in_array($perm, $m->perms(), true), 403, "Sizda bu amal uchun ruxsat yo'q");
 
         return $m->center_id;
     }
@@ -46,47 +56,80 @@ class PanelController extends Controller
 
     public function users(Request $request)
     {
-        $rows = Membership::with('user')->where('center_id', $this->center($request))->latest('id')->get()->groupBy('role');
-        $list = fn (string $r) => $rows->get($r, collect())->map(fn ($m) => $this->person($m))->values();
+        $me = $this->me($request);
+        $perms = $me->perms();
+        abort_unless(array_intersect($perms, ['students.view', 'teachers.view']) !== [], 403, "Ruxsat yo'q");
+        $rows = Membership::with(['user', 'customRole:id,name,permissions'])->where('center_id', $me->center_id)->latest('id')->get()->groupBy('role');
 
-        return ['teachers' => $list('teacher'), 'students' => $list('student')];
+        return [
+            'teachers' => in_array('teachers.view', $perms, true) ? $rows->get('teacher', collect())->map(fn ($m) => $this->person($m) + [
+                'role_id' => $m->role_id, 'permissions' => $m->permissions, 'role' => $m->customRole,
+            ])->values() : [],
+            'students' => in_array('students.view', $perms, true) ? $rows->get('student', collect())->map(fn ($m) => $this->person($m))->values() : [],
+        ];
     }
 
     public function createUser(Request $request, MemberController $members, AuthLinks $links)
     {
-        $center = $this->center($request);
-        $request->validate(['role' => 'required|in:teacher,student']);
+        $role = $request->validate(['role' => 'required|in:teacher,student'])['role'];
+        $center = $this->need($request, "{$role}s.edit");
+        $data = $request->validate(['name' => 'required|string|max:255', 'email' => 'required|email|max:255']);
 
-        return $members->store($request, $links, $center);
+        return $members->add($links, $center, $data + ['role' => $role]);
     }
 
     public function updateUser(Request $request, string $role, int $id)
     {
-        $m = $this->member($this->center($request), $role, $id);
+        abort_unless(in_array($role, ['teacher', 'student'], true), 404);
+        $m = $this->member($this->need($request, "{$role}s.edit"), $role, $id);
         $data = $request->validate(['name' => 'required|string|max:255', 'email' => ['required', 'email', Rule::unique('users')->ignore($m->user_id)]]);
-        $email = Str::lower($data['email']);
-        $user = $m->user;
-        // Akkaunt egasiniki: faollashgan yoki boshqa markazda ham bor bo'lsa, admin o'zgartira olmaydi
-        $locked = $user->password || $user->memberships()->count() > 1;
-        abort_if($locked && ($email !== $user->email || $data['name'] !== $user->name), 422, "Faollashgan foydalanuvchining ism va emailini o'zgartirib bo'lmaydi");
-        if (! $locked) {
-            $user->update(['name' => $data['name'], 'email' => $email]);
-            $user->id && \App\Models\AuthLink::where('user_id', $user->id)->delete();
+        $this->rename($m, $data);
+        // Ruxsatlarni faqat owner o'zgartiradi
+        if ($role === 'teacher' && $this->me($request)->role === 'owner' && $request->has('role_id')) {
+            $access = $request->validate([
+                'role_id' => ['nullable', Rule::exists('roles', 'id')->where('center_id', $m->center_id)],
+                'permissions' => 'nullable|array',
+            ]);
+            $m->update(['role_id' => $access['role_id'] ?? null, 'permissions' => isset($access['permissions']) ? Role::clean($access['permissions']) : null]);
         }
 
         return $this->person($m);
     }
 
+    private function rename(Membership $m, array $data): void
+    {
+        $email = Str::lower($data['email']);
+        $user = $m->user;
+        // Akkaunt egasiniki: faollashgan yoki boshqa markazda ham bor bo'lsa, admin o'zgartira olmaydi
+        if ($user->password || $user->memberships()->count() > 1) {
+            abort_if($email !== $user->email || $data['name'] !== $user->name, 422, "Faollashgan foydalanuvchining ism va emailini o'zgartirib bo'lmaydi");
+
+            return;
+        }
+        if ($email !== $user->email) {
+            AuthLink::where('user_id', $user->id)->delete();
+        }
+        $user->update(['name' => $data['name'], 'email' => $email]);
+    }
+
     public function deleteUser(Request $request, string $role, int $id)
     {
-        $this->member($this->center($request), $role, $id)->delete();
+        abort_unless(in_array($role, ['teacher', 'student'], true), 404);
+        $this->member($this->need($request, "{$role}s.edit"), $role, $id)->delete();
 
         return ['message' => "O'chirildi"];
     }
 
     public function invite(Request $request, AuthLinks $links, string $role, int $id)
     {
-        $m = $this->member($this->center($request), $role, $id);
+        if ($role === 'staff') {
+            $me = $this->me($request);
+            abort_unless($me->role === 'owner', 403, "Ruxsat yo'q");
+            $m = Membership::where('center_id', $me->center_id)->where('role', 'admin')->findOrFail($id);
+        } else {
+            abort_unless(in_array($role, ['teacher', 'student'], true), 404);
+            $m = $this->member($this->need($request, "{$role}s.edit"), $role, $id);
+        }
         abort_if((bool) $m->user->password, 422, "Foydalanuvchi parolini o'rnatgan");
         abort_unless($links->send($m->user, 'invite'), 503, 'Email yuborilmadi');
 
@@ -96,9 +139,8 @@ class PanelController extends Controller
     // Admin parolni ko'rmaydi va o'rnatmaydi: foydalanuvchiga tiklash havolasi boradi
     public function resetPassword(Request $request, AuthLinks $links)
     {
-        $center = $this->center($request);
-        $data = $request->validate(['id' => 'required|integer', 'role' => 'required|string']);
-        $m = $this->member($center, $data['role'], $data['id']);
+        $data = $request->validate(['id' => 'required|integer', 'role' => 'required|in:teacher,student']);
+        $m = $this->member($this->need($request, "{$data['role']}s.edit"), $data['role'], $data['id']);
         abort_unless($links->send($m->user, $m->user->password ? 'reset' : 'invite'), 503, 'Email yuborilmadi');
 
         return ['message' => 'Havola yuborildi'];
@@ -118,7 +160,10 @@ class PanelController extends Controller
 
     public function courses(Request $request)
     {
-        return Course::where('center_id', $this->center($request))->orderBy('id')->get();
+        $m = $this->me($request);
+        abort_unless($m->role === 'student' || in_array('courses.view', $m->perms(), true), 403, "Ruxsat yo'q");
+
+        return Course::where('center_id', $m->center_id)->orderBy('id')->get();
     }
 
     private function courseData(Request $request): array
@@ -128,14 +173,14 @@ class PanelController extends Controller
 
     public function createCourse(Request $request)
     {
-        $center = $this->center($request);
+        $center = $this->need($request, 'courses.edit');
 
         return response()->json(Course::create($this->courseData($request) + ['center_id' => $center]), 201);
     }
 
     public function updateCourse(Request $request, int $id)
     {
-        $course = Course::where('center_id', $this->center($request))->findOrFail($id);
+        $course = Course::where('center_id', $this->need($request, 'courses.edit'))->findOrFail($id);
         $course->update($this->courseData($request));
 
         return $course;
@@ -143,7 +188,7 @@ class PanelController extends Controller
 
     public function deleteCourse(Request $request, int $id)
     {
-        $course = Course::where('center_id', $this->center($request))->findOrFail($id);
+        $course = Course::where('center_id', $this->need($request, 'courses.edit'))->findOrFail($id);
         abort_if($course->groups()->exists(), 422, "Bu kursda guruhlar bor. Avval ularni o'chiring.");
         $course->delete();
 
@@ -186,13 +231,13 @@ class PanelController extends Controller
         return array_values($out);
     }
 
-    private function group(Group $g): array
+    private function group(Group $g, bool $withStudents): array
     {
         return [
             'id' => $g->id, 'name' => $g->name, 'course_id' => $g->course_id, 'teacher_id' => $g->teacher_id,
             'days' => $this->days($g), 'start_time' => $g->slots->min('starts_at') ?? '', 'created_at' => $g->created_at,
             'course' => $g->course, 'teacher' => $g->teacher ? ['id' => $g->teacher->id, 'name' => $g->teacher->user->name] : null,
-            'students' => $g->enrollments->map(fn ($e) => $this->person($e->student))->values(),
+            'students' => $withStudents ? $g->enrollments->map(fn ($e) => $this->person($e->student))->values() : [],
             'students_count' => $g->enrollments->count(),
         ];
     }
@@ -205,12 +250,21 @@ class PanelController extends Controller
 
     public function groups(Request $request)
     {
-        return $this->groupQuery($this->center($request))->orderBy('id')->get()->map(fn ($g) => $this->group($g));
+        $m = $this->me($request);
+        $perms = $m->perms();
+        $query = $this->groupQuery($m->center_id)->orderBy('id');
+        // Ruxsati yo'qlar faqat o'z guruhlarini ko'radi
+        if (! in_array('groups.view', $perms, true)) {
+            $query->where(fn ($q) => $q->where('teacher_id', $m->id)
+                ->orWhereHas('enrollments', fn ($e) => $e->whereNull('ends_on')->where('student_id', $m->id)));
+        }
+
+        return $query->get()->map(fn ($g) => $this->group($g, in_array('students.view', $perms, true)));
     }
 
     public function saveGroup(Request $request, ?int $id = null)
     {
-        $center = $this->center($request);
+        $center = $this->need($request, 'groups.edit');
         $data = $request->validate([
             'name' => 'required|string|max:100',
             'course_id' => ['required', Rule::exists('courses', 'id')->where('center_id', $center)],
@@ -256,14 +310,14 @@ class PanelController extends Controller
 
     public function deleteGroup(Request $request, int $id)
     {
-        Group::where('center_id', $this->center($request))->findOrFail($id)->delete();
+        Group::where('center_id', $this->need($request, 'groups.edit'))->findOrFail($id)->delete();
 
         return ['message' => "O'chirildi"];
     }
 
     public function setStudents(Request $request, int $id)
     {
-        $center = $this->center($request);
+        $center = $this->need($request, 'groups.edit');
         $group = Group::where('center_id', $center)->findOrFail($id);
         $data = $request->validate([
             'student_ids' => 'present|array|max:500',

@@ -38,7 +38,26 @@ class PanelTest extends TestCase
         $this->putJson('/api/admin/company', ['name' => 'Yangi', 'phone' => '1'])->assertOk()->assertJson(['name' => 'Yangi', 'phone' => '1']);
         $this->postJson('/api/user/change-password', ['old_password' => 'x', 'new_password' => 'password22'])->assertStatus(422);
 
+        $role = $this->postJson('/api/admin/roles', ['name' => 'Kassir', 'permissions' => ['students.edit']])->assertCreated()['id'];
+        $this->postJson('/api/admin/staff', ['name' => 'K', 'email' => 'k@x.uz', 'role_id' => $role])->assertCreated();
+        $this->getJson('/api/admin/staff')->assertJsonCount(2);
+
+        $staff = User::where('email', 'k@x.uz')->first();
+        $this->actingAs($staff, 'sanctum')->getJson('/api/me')->assertJsonPath('permissions', ['students.view', 'students.edit']);
+        $this->getJson('/api/admin/users')->assertOk()->assertJsonCount(0, 'teachers')->assertJsonCount(1, 'students');
+        $this->postJson('/api/admin/courses', ['name' => 'X', 'price' => 1])->assertForbidden();
+        $this->postJson('/api/admin/create-user', ['name' => 'T2', 'email' => 't2@x.uz', 'role' => 'teacher'])->assertForbidden();
+        $this->postJson('/api/admin/create-user', ['name' => 'S2', 'email' => 's2@x.uz', 'role' => 'student'])->assertCreated();
+        $this->getJson("/api/centers/{$c->id}/groups")->assertForbidden();
+        $this->getJson('/api/admin/staff')->assertForbidden();
+
+        $teacherUser = User::where('email', 't@x.uz')->first();
+        $this->actingAs($teacherUser, 'sanctum')->getJson('/api/groups')->assertOk();
+        $this->postJson('/api/admin/groups', $body)->assertForbidden();
+
         $student = User::where('email', 's@x.uz')->first();
+        $this->actingAs($student, 'sanctum')->getJson('/api/courses')->assertOk();
+        $this->getJson('/api/groups')->assertOk()->assertJsonCount(0);
         $this->actingAs($student, 'sanctum')->getJson('/api/admin/users')->assertForbidden();
     }
 }

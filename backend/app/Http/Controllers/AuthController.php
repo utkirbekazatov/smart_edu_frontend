@@ -131,18 +131,18 @@ class AuthController extends Controller
     private function profile(User $user): array
     {
         $memberships = $user->memberships()->with('center:id,name')->orderBy('id')->get();
-        $roles = $memberships->pluck('role');
-        $manager = $roles->intersect(['owner', 'admin'])->isNotEmpty();
-        $isOwner = $roles->contains('owner');
+        $main = self::primary($user);
+        $kinds = ['owner' => 'owner', 'admin' => 'staff', 'teacher' => 'teacher', 'student' => 'student'];
 
         return [
             'user' => $user,
             'memberships' => $memberships,
             // Admin panel kutadigan maydonlar
-            'kind' => $isOwner ? 'owner' : ($manager ? 'staff' : $roles->first()),
-            'is_owner' => $isOwner,
-            'role_name' => $manager && ! $isOwner ? 'Admin' : null,
-            'permissions' => $manager ? ['students.view', 'students.edit', 'teachers.view', 'teachers.edit', 'courses.view', 'courses.edit', 'groups.view', 'groups.edit'] : [],
+            'kind' => $kinds[$main?->role] ?? null,
+            'center_id' => $main?->center_id,
+            'is_owner' => $main?->role === 'owner',
+            'role_name' => $main?->role === 'admin' ? ($main->customRole?->name ?? 'Admin') : null,
+            'permissions' => $main?->perms() ?? [],
         ];
     }
 }

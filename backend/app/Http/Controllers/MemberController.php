@@ -38,6 +38,12 @@ class MemberController extends Controller
             'role' => ['required', Rule::in($this->manageable($me))],
         ]);
 
+        return $this->add($links, $center, $data);
+    }
+
+    // Ruxsat chaqiruvchida tekshirilgan bo'lishi shart
+    public function add(AuthLinks $links, int $center, array $data)
+    {
         [$user, $member] = DB::transaction(function () use ($data, $center) {
             $user = User::firstOrCreate(['email' => Str::lower($data['email'])], ['name' => $data['name']]);
             abort_if($user->memberships()->where('center_id', $center)->exists(), 422, "Bu email markazda allaqachon bor");
