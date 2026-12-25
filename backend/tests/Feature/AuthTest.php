@@ -61,6 +61,16 @@ class AuthTest extends TestCase
         $this->assertNull($this->signIn('o@x.uz')['device_token']);
     }
 
+    public function test_login_limit_is_per_email(): void
+    {
+        $this->withMiddleware(ThrottleRequests::class);
+        for ($i = 0; $i < 10; $i++) {
+            $this->postJson('/api/login', ['email' => 'a@x.uz', 'password' => 'bad'])->assertStatus(401);
+        }
+        $this->postJson('/api/login', ['email' => 'a@x.uz', 'password' => 'bad'])->assertStatus(429);
+        $this->postJson('/api/login', ['email' => 'b@x.uz', 'password' => 'bad'])->assertStatus(401);
+    }
+
     public function test_code_is_locked_after_five_wrong_attempts(): void
     {
         $this->member('student', Center::create(['name' => 'A']), 's@x.uz');

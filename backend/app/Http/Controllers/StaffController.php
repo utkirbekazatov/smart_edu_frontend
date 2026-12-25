@@ -100,11 +100,9 @@ class StaffController extends Controller
                 'permissions' => isset($data['permissions']) ? Role::clean($data['permissions']) : null,
             ])];
         });
-        if (! $user->password) {
-            $links->send($user, 'invite');
-        }
+        $sent = $user->password ? null : $links->send($user, 'invite');
 
-        return response()->json(['id' => $m->id], 201);
+        return response()->json(['id' => $m->id, 'mail_sent' => $sent], 201);
     }
 
     public function update(Request $request, int $id)

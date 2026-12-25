@@ -16,7 +16,7 @@ Route::get('/ping', fn () => response()->json(['ok' => true]));
 Route::get('/company', [CompanyController::class, 'show']);
 Route::get('/public/overview', [PublicController::class, 'overview']);
 
-Route::middleware('throttle:10,1')->group(function () {
+Route::middleware('throttle:auth')->group(function () {
     Route::post('/login', [AuthController::class, 'login']);
     Route::post('/login/verify', [AuthController::class, 'verify']);
     Route::post('/password/set', [AuthController::class, 'setPassword']);
