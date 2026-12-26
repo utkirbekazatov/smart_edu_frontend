@@ -5,6 +5,7 @@ use App\Http\Controllers\MemberController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\GroupController;
+use App\Http\Controllers\ImportController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\PanelController;
@@ -35,6 +36,7 @@ Route::middleware('auth:sanctum')->group(function () {
     });
 
     Route::put('/admin/company', [CompanyController::class, 'update']);
+    Route::post('/admin/import', [ImportController::class, 'store']);
     Route::post('/user/change-password', [PanelController::class, 'changePassword'])->middleware('throttle:5,1');
 
     Route::controller(PanelController::class)->whereNumber('id')->group(function () {
