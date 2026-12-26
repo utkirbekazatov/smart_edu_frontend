@@ -61,6 +61,21 @@ class AuthTest extends TestCase
         $this->assertNull($this->signIn('o@x.uz')['device_token']);
     }
 
+    public function test_staff_has_one_session_but_student_can_have_many(): void
+    {
+        $c = Center::create(['name' => 'A']);
+        $teacher = $this->member('teacher', $c, 't@x.uz');
+        $student = $this->member('student', $c, 's@x.uz');
+
+        foreach (['t@x.uz', 's@x.uz'] as $email) {
+            $this->signIn($email);
+            $this->signIn($email);
+        }
+
+        $this->assertSame(1, $teacher->tokens()->count());
+        $this->assertSame(2, $student->tokens()->count());
+    }
+
     public function test_login_limit_is_per_email(): void
     {
         $this->withMiddleware(ThrottleRequests::class);

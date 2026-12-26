@@ -123,6 +123,11 @@ class AuthController extends Controller
 
     private function session(User $user, ?string $device = null)
     {
+        // Xodimlar (o'quvchidan boshqa hamma) bir vaqtda bitta qurilmada: yangi kirish eskisini chiqaradi
+        if (self::primary($user)?->role !== 'student') {
+            $user->tokens()->delete();
+        }
+
         return response()->json([
             'token' => $user->createToken('web')->plainTextToken,
             'device_token' => $device,
