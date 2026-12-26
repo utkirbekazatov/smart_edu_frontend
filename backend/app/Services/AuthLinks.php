@@ -20,10 +20,8 @@ class AuthLinks
         );
 
         // Manzil faqat serverdagi sozlamadan olinadi (so'rovdagi Origin'ga ishonilmaydi)
-        $url = rtrim((string) config('services.frontend_url'), '/')."/set-password/{$token}";
+        $url = rtrim((string) config('services.frontend_url'), '/')."/set-password/{$token}?t={$type}";
         $title = $type === 'invite' ? 'Sizni SmartEdu tizimiga taklif qilishdi' : 'Parolni tiklash';
-        $html = '<h2>'.e($title).'</h2><p>Salom, '.e($user->name).'!</p><p><a href="'.e($url).'">Parolni o\'rnatish</a></p>';
-
-        return $this->mailer->send($user->email, $user->name, $title, $html);
+        return $this->mailer->send($user->email, $user->name, $title, MailTemplate::link($user->name, $type, $url));
     }
 }

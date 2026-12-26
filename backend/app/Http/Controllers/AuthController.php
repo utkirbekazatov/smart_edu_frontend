@@ -8,6 +8,7 @@ use App\Models\TrustedDevice;
 use App\Models\User;
 use App\Services\AuthLinks;
 use App\Services\Mailer;
+use App\Services\MailTemplate;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -35,7 +36,7 @@ class AuthController extends Controller
         EmailCode::where('user_id', $user->id)->delete();
         EmailCode::create(['id' => $id, 'user_id' => $user->id, 'code_hash' => hash_hmac('sha256', $code, config('app.key')), 'expires_at' => now()->addMinutes(5)]);
 
-        if (! $mailer->send($user->email, $user->name, 'Kirish kodi', "<p>Kirish kodingiz: <b style=\"font-size:24px\">{$code}</b></p><p>Kod 5 daqiqa amal qiladi.</p>")) {
+        if (! $mailer->send($user->email, $user->name, 'Kirish kodi', MailTemplate::code($user->name, $code))) {
             return response()->json(['message' => "Kod yuborilmadi. Birozdan keyin qayta urinib ko'ring."], 503);
         }
 
