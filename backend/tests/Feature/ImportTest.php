@@ -35,6 +35,9 @@ class ImportTest extends TestCase
             ->assertJsonPath('results.2.status', 'error');
 
         $this->assertSame(2, Contact::count());
+        $ids = Membership::where('role', 'student')->pluck('id')->all();
+        $this->mock(Mailer::class)->shouldReceive('send')->once()->andReturn(true);
+        $this->actingAs($owner)->postJson('/api/admin/invite-bulk', ['role' => 'student', 'ids' => $ids])->assertOk()->assertJson(['sent' => 1, 'failed' => 0]);
         $this->assertSame(1, $group->enrollments()->count());
 
         $teacher = User::create(['name' => 'T', 'email' => 't@x.uz', 'password' => bcrypt('password1')]);

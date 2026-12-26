@@ -47,6 +47,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/admin/users/{role}/{id}', 'updateUser');
         Route::delete('/admin/users/{role}/{id}', 'deleteUser');
         Route::post('/admin/invite/{role}/{id}', 'invite')->middleware('throttle:5,1');
+        Route::post('/admin/invite-bulk', 'inviteBulk');
         Route::post('/admin/reset-password', 'resetPassword')->middleware('throttle:5,1');
         Route::post('/admin/courses', 'createCourse');
         Route::put('/admin/courses/{id}', 'updateCourse');

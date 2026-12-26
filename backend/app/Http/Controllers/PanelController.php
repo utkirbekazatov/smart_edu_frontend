@@ -136,6 +136,28 @@ class PanelController extends Controller
         return ['message' => 'Taklif yuborildi'];
     }
 
+    // Belgilanganlarga birdan taklif: parolini o'rnatganlar o'tkazib yuboriladi
+    public function inviteBulk(Request $request, AuthLinks $links)
+    {
+        $data = $request->validate(['role' => 'required|in:teacher,student,staff', 'ids' => 'required|array|max:20', 'ids.*' => 'integer']);
+        if ($data['role'] === 'staff') {
+            $me = $this->me($request);
+            abort_unless($me->role === 'owner', 403, "Ruxsat yo'q");
+            [$center, $role] = [$me->center_id, 'admin'];
+        } else {
+            [$center, $role] = [$this->need($request, "{$data['role']}s.edit"), $data['role']];
+        }
+
+        $sent = $failed = 0;
+        foreach (Membership::with('user')->where('center_id', $center)->where('role', $role)->whereIn('id', $data['ids'])->get() as $m) {
+            if (! $m->user->password) {
+                $links->send($m->user, 'invite') ? $sent++ : $failed++;
+            }
+        }
+
+        return ['sent' => $sent, 'failed' => $failed];
+    }
+
     // Admin parolni ko'rmaydi va o'rnatmaydi: foydalanuvchiga tiklash havolasi boradi
     public function resetPassword(Request $request, AuthLinks $links)
     {
