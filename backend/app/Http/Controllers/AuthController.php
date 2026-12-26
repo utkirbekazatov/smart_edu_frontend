@@ -94,10 +94,10 @@ class AuthController extends Controller
     {
         $data = $request->validate(['token' => 'required|string', 'password' => 'required|string|min:8|confirmed']);
 
-        $ok = DB::transaction(function () use ($data) {
+        $user = DB::transaction(function () use ($data) {
             $link = AuthLink::where('token_hash', hash('sha256', $data['token']))->where('expires_at', '>', now())->lockForUpdate()->first();
             if (! $link) {
-                return false;
+                return null;
             }
             $user = $link->user;
             $user->update(['password' => Hash::make($data['password'])]);
@@ -106,11 +106,12 @@ class AuthController extends Controller
             EmailCode::where('user_id', $user->id)->delete();
             AuthLink::where('user_id', $user->id)->delete();
 
-            return true;
+            return $user;
         });
 
-        return $ok
-            ? response()->json(['message' => "Parol o'rnatildi"])
+        // Havola emailga borgan, ya'ni email egasi tasdiqlangan: kod so'ramasdan kiritamiz
+        return $user
+            ? $this->session($user)
             : response()->json(['message' => 'Havola yaroqsiz yoki muddati tugagan'], 422);
     }
 

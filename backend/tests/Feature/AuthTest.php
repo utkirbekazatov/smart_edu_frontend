@@ -111,7 +111,7 @@ class AuthTest extends TestCase
 
         preg_match('#set-password/([A-Za-z0-9]{48})#', end($this->mails), $m);
         $body = ['token' => $m[1], 'password' => 'newpass12', 'password_confirmation' => 'newpass12'];
-        $this->postJson('/api/password/set', $body)->assertOk();
+        $this->postJson('/api/password/set', $body)->assertOk()->assertJsonStructure(['token', 'kind', 'user']);
         $this->postJson('/api/password/set', $body)->assertStatus(422);
         $this->assertDatabaseCount('auth_links', 0);
     }
