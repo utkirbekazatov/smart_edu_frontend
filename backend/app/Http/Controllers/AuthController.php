@@ -19,11 +19,16 @@ class AuthController extends Controller
     // 1-qadam: email + parol
     public function login(Request $request, Mailer $mailer)
     {
-        $data = $request->validate(['email' => 'required|email', 'password' => 'required|string', 'device_token' => 'nullable|string']);
+        $data = $request->validate(['email' => 'required|email', 'password' => 'required|string', 'device_token' => 'nullable|string', 'force' => 'boolean']);
         $user = User::where('email', Str::lower($data['email']))->first();
 
         if (! $user || ! $user->password || ! Hash::check($data['password'], $user->password)) {
             return response()->json(['message' => 'Email yoki parol xato'], 401);
+        }
+
+        // Xodim boshqa qurilmada kirgan bo'lsa, avval tasdiq so'raladi (kod hali yuborilmaydi)
+        if (empty($data['force']) && self::primary($user)?->role !== 'student' && $user->tokens()->exists()) {
+            return response()->json(['confirm_other_device' => true]);
         }
 
         if (! $user->requiresCodeAlways() && ! empty($data['device_token'])

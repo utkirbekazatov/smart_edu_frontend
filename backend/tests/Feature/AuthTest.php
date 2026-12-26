@@ -44,7 +44,7 @@ class AuthTest extends TestCase
 
     private function signIn(string $email, bool $remember = true)
     {
-        $r = $this->postJson('/api/login', ['email' => $email, 'password' => 'password1'])->assertJson(['two_factor' => true]);
+        $r = $this->postJson('/api/login', ['email' => $email, 'password' => 'password1', 'force' => true])->assertJson(['two_factor' => true]);
 
         return $this->postJson('/api/login/verify', ['challenge' => $r['challenge'], 'code' => $this->code(), 'remember' => $remember])->assertOk();
     }
@@ -72,6 +72,8 @@ class AuthTest extends TestCase
             $this->signIn($email);
         }
 
+        $this->postJson('/api/login', ['email' => 't@x.uz', 'password' => 'password1'])->assertExactJson(['confirm_other_device' => true]);
+        $this->postJson('/api/login', ['email' => 's@x.uz', 'password' => 'password1'])->assertJson(['two_factor' => true]);
         $this->assertSame(1, $teacher->tokens()->count());
         $this->assertSame(2, $student->tokens()->count());
     }
