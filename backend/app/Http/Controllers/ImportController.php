@@ -7,6 +7,7 @@ use App\Models\Group;
 use App\Models\Membership;
 use App\Models\User;
 use App\Services\AuthLinks;
+use App\Services\GroupAssigner;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
@@ -48,10 +49,7 @@ class ImportController extends Controller
                     return null;
                 }
                 $m = Membership::create(['center_id' => $me->center_id, 'user_id' => $user->id, 'role' => $data['role']]);
-                if (! $student) {
-                    return $user;
-                }
-                foreach (['phone' => [$row['name'], "O'zi"], 'parent_phone' => ['Ota-ona', 'Ota-ona']] as $key => [$name, $relation]) {
+                foreach ($student ? ['phone' => [$row['name'], "O'zi"], 'parent_phone' => ['Ota-ona', 'Ota-ona']] : [] as $key => [$name, $relation]) {
                     if (! empty($row[$key])) {
                         Contact::create(['membership_id' => $m->id, 'name' => Str::limit($name, 90, ''), 'relation' => $relation, 'phone' => $row[$key]]);
                     }
@@ -64,8 +62,18 @@ class ImportController extends Controller
                         $notes[] = "\"{$row['group']}\" guruhi topilmadi";
                     } elseif ($found->count() > 1) {
                         $notes[] = "\"{$row['group']}\" nomli guruh bir nechta";
-                    } else {
+                    } elseif ($student) {
                         $found->first()->enrollments()->create(['student_id' => $m->id, 'starts_on' => today()->toDateString()]);
+                    } else {
+                        $group = $found->first()->fresh();
+                        $mine = Group::where('teacher_id', $m->id)->pluck('id')->all();
+                        if ($group->teacher_id) {
+                            $notes[] = "\"{$group->name}\" guruhida boshqa o'qituvchi bor";
+                        } elseif (GroupAssigner::clash([...$mine, $group->id])) {
+                            $notes[] = "\"{$group->name}\" vaqti to'qnashadi";
+                        } else {
+                            $group->update(['teacher_id' => $m->id]);
+                        }
                     }
                 }
 

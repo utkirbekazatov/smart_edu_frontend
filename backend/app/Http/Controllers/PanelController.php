@@ -11,6 +11,7 @@ use App\Models\Role;
 use App\Models\ScheduleSlot;
 use App\Models\TrustedDevice;
 use App\Services\AuthLinks;
+use App\Services\GroupAssigner;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -75,7 +76,31 @@ class PanelController extends Controller
         $center = $this->need($request, "{$role}s.edit");
         $data = $request->validate(['name' => 'required|string|max:255', 'email' => 'required|email|max:255']);
 
-        return $members->add($links, $center, $data + ['role' => $role]);
+        // Guruhlar odam qo'shilishidan oldin tekshiriladi, chala saqlanib qolmasin
+        $groups = $this->groupIds($request, $center, $role);
+        $response = $members->add($links, $center, $data + ['role' => $role]);
+        if ($groups) {
+            DB::transaction(fn () => GroupAssigner::sync(Membership::findOrFail($response->getData()->id), $groups));
+        }
+
+        return $response;
+    }
+
+    // null = guruhlarga tegilmaydi
+    private function groupIds(Request $request, int $center, string $role): ?array
+    {
+        if (! $request->has('group_ids')) {
+            return null;
+        }
+        $this->need($request, 'groups.edit');
+        $data = $request->validate([
+            'group_ids' => 'present|array|max:50',
+            'group_ids.*' => ['integer', Rule::exists('groups', 'id')->where('center_id', $center)],
+        ]);
+        $ids = array_values(array_unique(array_map('intval', $data['group_ids'])));
+        abort_if($role === 'teacher' && GroupAssigner::clash($ids), 422, "Tanlangan guruhlarning dars vaqti to'qnashadi");
+
+        return $ids;
     }
 
     public function updateUser(Request $request, string $role, int $id)
@@ -83,7 +108,11 @@ class PanelController extends Controller
         abort_unless(in_array($role, ['teacher', 'student'], true), 404);
         $m = $this->member($this->need($request, "{$role}s.edit"), $role, $id);
         $data = $request->validate(['name' => 'required|string|max:255', 'email' => ['required', 'email', Rule::unique('users')->ignore($m->user_id)]]);
+        $groups = $this->groupIds($request, $m->center_id, $role);
         $this->rename($m, $data);
+        if ($groups !== null) {
+            DB::transaction(fn () => GroupAssigner::sync($m, $groups));
+        }
         // Ruxsatlarni faqat owner o'zgartiradi
         if ($role === 'teacher' && $this->me($request)->role === 'owner' && $request->has('role_id')) {
             $access = $request->validate([
