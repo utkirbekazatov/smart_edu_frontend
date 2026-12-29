@@ -57,8 +57,8 @@ class GroupController extends Controller
     {
         return $request->validate([
             'name' => 'required|string|max:100',
-            'course_id' => ['required', Rule::exists('courses', 'id')->where('center_id', $center)],
-            'teacher_id' => ['nullable', Rule::exists('memberships', 'id')->where('center_id', $center)->where('role', 'teacher')],
+            'course_id' => ['required', Rule::exists('courses', 'id')->where('center_id', $center)->withoutTrashed()],
+            'teacher_id' => ['nullable', Rule::exists('memberships', 'id')->where('center_id', $center)->where('role', 'teacher')->withoutTrashed()],
         ]);
     }
 
@@ -101,7 +101,7 @@ class GroupController extends Controller
     {
         $group = $this->group($request, $center, $id);
         $data = $request->validate([
-            'student_id' => ['required', Rule::exists('memberships', 'id')->where('center_id', $center)->where('role', 'student')],
+            'student_id' => ['required', Rule::exists('memberships', 'id')->where('center_id', $center)->where('role', 'student')->withoutTrashed()],
             'price' => 'nullable|integer|min:0|max:1000000000',
         ]);
         $row = $this->active($group->enrollments())->firstOrCreate(

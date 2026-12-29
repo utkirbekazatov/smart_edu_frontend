@@ -5,6 +5,7 @@ use App\Http\Controllers\MemberController;
 use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\ContactController;
 use App\Http\Controllers\GroupController;
+use App\Http\Controllers\HistoryController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\CompanyController;
@@ -67,6 +68,12 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/staff', 'create')->middleware('throttle:10,1');
         Route::put('/staff/{id}', 'update');
         Route::delete('/staff/{id}', 'delete');
+    });
+
+    Route::controller(HistoryController::class)->prefix('/admin')->group(function () {
+        Route::get('/audit', 'audit');
+        Route::get('/archive', 'archive');
+        Route::post('/archive/{type}/{id}/restore', 'restore')->where('type', 'member|group|course')->whereNumber('id');
     });
 
     Route::get('/my/groups', [GroupController::class, 'mine']);

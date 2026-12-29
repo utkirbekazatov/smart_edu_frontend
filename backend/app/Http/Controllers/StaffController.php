@@ -93,12 +93,13 @@ class StaffController extends Controller
 
         [$user, $m] = DB::transaction(function () use ($data, $center) {
             $user = User::firstOrCreate(['email' => Str::lower($data['email'])], ['name' => $data['name']]);
-            abort_if($user->memberships()->where('center_id', $center)->exists(), 422, 'Bu email markazda allaqachon bor');
-
-            return [$user, Membership::create([
-                'center_id' => $center, 'user_id' => $user->id, 'role' => 'admin', 'role_id' => $data['role_id'],
+            $m = Membership::join($center, $user, [
+                'role' => 'admin', 'role_id' => $data['role_id'],
                 'permissions' => isset($data['permissions']) ? Role::clean($data['permissions']) : null,
-            ])];
+            ]);
+            abort_if(! $m, 422, 'Bu email markazda allaqachon bor');
+
+            return [$user, $m];
         });
         $sent = $user->password ? null : $links->send($user, 'invite');
 
@@ -120,6 +121,6 @@ class StaffController extends Controller
     {
         Membership::where('center_id', $this->center($request))->where('role', 'admin')->findOrFail($id)->delete();
 
-        return ['message' => "Xodim o'chirildi"];
+        return ['message' => "Xodim arxivlandi"];
     }
 }

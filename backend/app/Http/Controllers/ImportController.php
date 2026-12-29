@@ -45,13 +45,13 @@ class ImportController extends Controller
             $notes = [];
             $user = DB::transaction(function () use ($row, $data, $me, $student, $groups, $canGroup, &$notes) {
                 $user = User::firstOrCreate(['email' => $row['email']], ['name' => $row['name']]);
-                if ($user->memberships()->where('center_id', $me->center_id)->exists()) {
+                $m = Membership::join($me->center_id, $user, ['role' => $data['role']]);
+                if (! $m) {
                     return null;
                 }
-                $m = Membership::create(['center_id' => $me->center_id, 'user_id' => $user->id, 'role' => $data['role']]);
                 foreach ($student ? ['phone' => [$row['name'], "O'zi"], 'parent_phone' => ['Ota-ona', 'Ota-ona']] : [] as $key => [$name, $relation]) {
                     if (! empty($row[$key])) {
-                        Contact::create(['membership_id' => $m->id, 'name' => Str::limit($name, 90, ''), 'relation' => $relation, 'phone' => $row[$key]]);
+                        Contact::firstOrCreate(['membership_id' => $m->id, 'phone' => $row[$key]], ['name' => Str::limit($name, 90, ''), 'relation' => $relation]);
                     }
                 }
                 if (! empty($row['group'])) {

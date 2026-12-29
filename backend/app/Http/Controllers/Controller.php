@@ -21,7 +21,7 @@ abstract class Controller
     protected function manager(Request $request, int $center): Membership
     {
         $m = $request->user()->memberships()->where('center_id', $center)->whereIn('role', ['owner', 'admin'])->first();
-        abort_unless($m !== null && count($m->perms()) === count(Role::ALL), 403, "Ruxsat yo'q");
+        abort_unless($m !== null && array_diff(Role::STUDY, $m->perms()) === [], 403, "Ruxsat yo'q");
 
         return $m;
     }

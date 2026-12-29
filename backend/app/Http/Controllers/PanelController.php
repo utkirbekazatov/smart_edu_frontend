@@ -95,7 +95,7 @@ class PanelController extends Controller
         $this->need($request, 'groups.edit');
         $data = $request->validate([
             'group_ids' => 'present|array|max:50',
-            'group_ids.*' => ['integer', Rule::exists('groups', 'id')->where('center_id', $center)],
+            'group_ids.*' => ['integer', Rule::exists('groups', 'id')->where('center_id', $center)->withoutTrashed()],
         ]);
         $ids = array_values(array_unique(array_map('intval', $data['group_ids'])));
         abort_if($role === 'teacher' && GroupAssigner::clash($ids), 422, "Tanlangan guruhlarning dars vaqti to'qnashadi");
@@ -146,7 +146,7 @@ class PanelController extends Controller
         abort_unless(in_array($role, ['teacher', 'student'], true), 404);
         $this->member($this->need($request, "{$role}s.edit"), $role, $id)->delete();
 
-        return ['message' => "O'chirildi"];
+        return ['message' => 'Arxivlandi'];
     }
 
     public function invite(Request $request, AuthLinks $links, string $role, int $id)
@@ -243,7 +243,7 @@ class PanelController extends Controller
         abort_if($course->groups()->exists(), 422, "Bu kursda guruhlar bor. Avval ularni o'chiring.");
         $course->delete();
 
-        return ['message' => "O'chirildi"];
+        return ['message' => 'Arxivlandi'];
     }
 
     private function days(Group $g): string
@@ -318,8 +318,8 @@ class PanelController extends Controller
         $center = $this->need($request, 'groups.edit');
         $data = $request->validate([
             'name' => 'required|string|max:100',
-            'course_id' => ['required', Rule::exists('courses', 'id')->where('center_id', $center)],
-            'teacher_id' => ['nullable', Rule::exists('memberships', 'id')->where('center_id', $center)->where('role', 'teacher')],
+            'course_id' => ['required', Rule::exists('courses', 'id')->where('center_id', $center)->withoutTrashed()],
+            'teacher_id' => ['nullable', Rule::exists('memberships', 'id')->where('center_id', $center)->where('role', 'teacher')->withoutTrashed()],
             'days' => 'nullable|string|max:60',
             'start_time' => 'nullable|date_format:H:i',
         ]);
@@ -363,7 +363,7 @@ class PanelController extends Controller
     {
         Group::where('center_id', $this->need($request, 'groups.edit'))->findOrFail($id)->delete();
 
-        return ['message' => "O'chirildi"];
+        return ['message' => 'Arxivlandi'];
     }
 
     public function setStudents(Request $request, int $id)
@@ -372,7 +372,7 @@ class PanelController extends Controller
         $group = Group::where('center_id', $center)->findOrFail($id);
         $data = $request->validate([
             'student_ids' => 'present|array|max:500',
-            'student_ids.*' => ['integer', Rule::exists('memberships', 'id')->where('center_id', $center)->where('role', 'student')],
+            'student_ids.*' => ['integer', Rule::exists('memberships', 'id')->where('center_id', $center)->where('role', 'student')->withoutTrashed()],
         ]);
 
         DB::transaction(function () use ($group, $data) {

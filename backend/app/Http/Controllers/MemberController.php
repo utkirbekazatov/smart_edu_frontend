@@ -46,9 +46,10 @@ class MemberController extends Controller
     {
         [$user, $member] = DB::transaction(function () use ($data, $center) {
             $user = User::firstOrCreate(['email' => Str::lower($data['email'])], ['name' => $data['name']]);
-            abort_if($user->memberships()->where('center_id', $center)->exists(), 422, "Bu email markazda allaqachon bor");
+            $member = Membership::join($center, $user, ['role' => $data['role']]);
+            abort_if(! $member, 422, "Bu email markazda allaqachon bor");
 
-            return [$user, Membership::create(['center_id' => $center, 'user_id' => $user->id, 'role' => $data['role']])];
+            return [$user, $member];
         });
 
         // Paroli bor foydalanuvchiga taklif kerak emas
@@ -71,6 +72,6 @@ class MemberController extends Controller
         $me = $this->manager($request, $center);
         Membership::where('center_id', $center)->whereIn('role', $this->manageable($me))->findOrFail($id)->delete();
 
-        return response()->json(['message' => "O'chirildi"]);
+        return response()->json(['message' => "Arxivlandi"]);
     }
 }
